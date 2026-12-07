@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>ClassAI - Teacher & Student Notes App</title>
+<style>
+*{box-sizing:border-box;font-family:system-ui,sans-serif;margin:0;padding:0}
+body{background:#f8fafc;color:#0f172a;padding-bottom:30px}
+header{background:#0f766e;color:#fff;padding:15px;display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:18px}
+.tabs{display:flex;background:#fff;border-bottom:1px solid #e2e8f0}
+.tab{flex:1;padding:12px;border:none;background:none;font-weight:700;color:#64748b;border-bottom:3px solid transparent;cursor:pointer}
+.tab.active{color:#0f766e;border-bottom-color:#0f766e}
+.box{max-width:600px;margin:auto;padding:14px}
+.card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 2px 6px rgba(0,0,0,.06);margin-bottom:14px;border:1px solid #e2e8f0}
+label{display:block;font-size:13px;font-weight:700;margin-bottom:6px;color:#334155}
+input,textarea{width:100%;padding:11px;border-radius:10px;border:1px solid #cbd5e1;margin-bottom:12px;font-size:14px}
+.btn{width:100%;padding:12px;border:none;border-radius:10px;background:#0f766e;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+.chat{max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.msg{padding:11px 14px;border-radius:12px;font-size:14px;line-height:1.5;white-space:pre-line}
+.u{background:#0f766e;color:#fff;align-self:flex-end;max-width:85%}
+.ai{background:#f1f5f9;color:#0f172a;align-self:flex-start;max-width:92%;border:1px solid #e2e8f0}
+</style>
+</head>
+<body>
+<header><h1>ClassAI Notes & Doubt Solver</h1><span style="font-size:12px">₹0 AI Class</span></header>
+<div class="tabs">
+  <button class="tab active" id="tStudent" onclick="showTab('s')">Student Doubt Chat</button>
+  <button class="tab" id="tTeacher" onclick="showTab('t')">Teacher Upload Notes</button>
+</div>
+
+<div class="box" id="studentView">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <b id="classTitle" style="color:#0f766e">Class: General Science Notes</b>
+      <span style="font-size:11px;background:#ccfbf1;color:#115e59;padding:3px 8px;border-radius:99px">Notes Ready</span>
+    </div>
+    <p id="notePreview" style="font-size:13px;color:#475569;max-height:90px;overflow-y:auto"></p>
+  </div>
+  <div class="card">
+    <div class="chat" id="chatBox">
+      <div class="msg ai">Namaste! Upar diye gaye Teacher Notes se koi bhi sawal poochein — main aapko sabse aasan bhasha mein samjhaunga.</div>
+    </div>
+    <input id="qInput" placeholder="Apna sawal likhein (e.g., Isko aasan bhasha mein samjhao)...">
+    <button class="btn" id="askBtn">AI se Jawaab Poochein →</button>
+  </div>
+</div>
+
+<div class="box" id="teacherView" style="display:none">
+  <div class="card">
+    <label>OpenRouter API Key (sk-or-v1-...)</label>
+    <input id="apiKey" type="password" placeholder="sk-or-v1-...">
+    <label>Class / Subject Title</label>
+    <input id="cName" value="Class 10 Science - Chapter 1">
+    <label>Upload Notes PDF (Auto Text Extract)</label>
+    <input id="pdfFile" type="file" accept=".pdf">
+    <label>Ya Seedhe Notes Paste Karein</label>
+    <textarea id="notesText" rows="6">Photosynthesis is the process by which green plants use sunlight, water, and carbon dioxide to create oxygen and energy in the form of glucose.</textarea>
+    <button class="btn" id="saveNotes">Save Notes for Students</button>
+  </div>
+</div>
+
+<script>
+function formatMD(t){
+  return t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/\*\*(.*?)\*\*/g,"<b>$1</b>")
+    .replace(/^\s*\*\s+(.*)$/gm,"• $1")
+    .replace(/\n/g,"<br>");
+}
+function showTab(w){
+  document.getElementById('studentView').style.display = w==='s'?'block':'none';
+  document.getElementById('teacherView').style.display = w==='t'?'block':'none';
+  document.getElementById('tStudent').className = 'tab'+(w==='s'?' active':'');
+  document.getElementById('tTeacher').className = 'tab'+(w==='t'?' active':'');
+}
+
+const cdnBase = "./vendor/";
+const s = document.createElement('script');
+s.src = cdnBase + 'pdf.min.js';
+s.onload = () => { if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = cdnBase + 'pdf.worker.min.js'; };
+document.head.appendChild(s);
+
+apiKey.value = localStorage.getItem('or_key') || '';
+cName.value = localStorage.getItem('cls_title') || 'Class 10 Science - Chapter 1';
+notesText.value = localStorage.getItem('cls_notes') || notesText.value;
+classTitle.textContent = 'Class: ' + cName.value;
+notePreview.textContent = notesText.value;
+
+pdfFile.onchange = async (e) => {
+  const file = e.target.files[0]; if(!file) return;
+  if(!window.pdfjsLib){ alert('PDF reader load ho raha hai, 2 second baad dobara chunein.'); return; }
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({data:buf}).promise;
+  let full = '';
+  for(let i=1; i<=Math.min(pdf.numPages,10); i++){
+    const page = await pdf.getPage(i);
+    const txt = await page.getTextContent();
+    full += txt.items.map(x=>x.str).join(' ') + '\n';
+  }
+  notesText.value = full.trim();
+  alert('PDF se text nikal liya gaya hai! Ab Save Notes button dabayein.');
+};
+
+saveNotes.onclick = () => {
+  localStorage.setItem('or_key', apiKey.value.trim());
+  localStorage.setItem('cls_title', cName.value.trim());
+  localStorage.setItem('cls_notes', notesText.value.trim());
+  classTitle.textContent = 'Class: ' + cName.value.trim();
+  notePreview.textContent = notesText.value.trim();
+  alert('Notes Save ho gaye!');
+  showTab('s');
+};
+
+askBtn.onclick = async () => {
+  const q = qInput.value.trim(); const key = localStorage.getItem('or_key');
+  if(!q) return;
+  if(!key){ alert('Pehle Teacher Upload Notes mein apni OpenRouter API Key daalein!'); showTab('t'); return; }
+  chatBox.innerHTML += `<div class="msg u">${q}</div>`;
+  qInput.value = '';
+  const wid = 'w' + Date.now();
+  chatBox.innerHTML += `<div class="msg ai" id="${wid}">AI samjha raha hai...</div>`;
+  chatBox.scrollTop = chatBox.scrollHeight;
+  try {
+    const apiUrl = 'https://' + 'openrouter.ai' + '/api/v1/chat/completions';
+    const res = await fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+        messages: [
+          { role: 'system', content: 'STRICT RULES: 1) Answer ONLY using facts explicitly present in the provided Teacher Notes. Do NOT use outside knowledge. If not found in the notes, politely say in the user language that this information is not in the Teacher Notes. 2) LANGUAGE RULE: Detect the exact language/script of the Student Question (English, Hindi Devanagari, Hinglish, Tamil, Telugu, Bengali, Marathi, etc.) and reply STRICTLY in that exact same language and script in a very simple, easy-to-understand way.' },
+          { role: 'user', content: `Teacher Notes:\n${localStorage.getItem('cls_notes')}\n\nStudent Question: ${q}` }
+        ]
+      })
+    });
+    const data = await res.json();
+    document.getElementById(wid).innerHTML = formatMD(data.choices?.[0]?.message?.content || 'Error: API key check karein.');
+  } catch(err) {
+    document.getElementById(wid).textContent = 'Network error: ' + err.message;
+  }
+  chatBox.scrollTop = chatBox.scrollHeight;
+};
+</script>
+</body>
+</html>
