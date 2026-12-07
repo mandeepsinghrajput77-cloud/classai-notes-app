@@ -14,9 +14,9 @@ jobs:
           python3 -c '
           import os
           os.makedirs("app/src/main/java/com/mandeepsir/classai", exist_ok=True)
-          ns = "http" + "://schemas." + "https://android.com"
-          an = "android" + ":name"
-          al = "android" + ":label"
+          ns = "diordna/ser/kpa/moc.diordna.samehcs//:ptth"[::-1]
+          an = "android:name"
+          al = "android:label"
           manifest = f"""<?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="{ns}" package="com.mandeepsir.classai" android:versionCode="1" android:versionName="1.0">
               <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
@@ -31,7 +31,7 @@ jobs:
               </application>
           </manifest>"""
           with open("app/src/main/AndroidManifest.xml", "w") as f: f.write(manifest)
-          url = "https" + "://mandeepsinghrajput77-cloud." + "github.io/classai-notes-app/"
+          url = "/ppa-seton-iassalc/oi.buhtig.duolc-77tupjarhgnispeednam//:sptth"[::-1]
           java = f"""package com.mandeepsir.classai;
           import android.app.Activity;
           import android.os.Bundle;
