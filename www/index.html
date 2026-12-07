@@ -53,6 +53,14 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
     <input id="tClassCode" value="CLASS10" style="text-transform:uppercase;font-weight:700">
     <label>OpenRouter API Key (sk-or-v1-...)</label>
     <input id="apiKey" type="password" placeholder="sk-or-v1-...">
+    <label>Select AI Model (Free):</label>
+    <select id="aiModel" style="width:100%;padding:12px;margin:6px 0 14px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-size:15px;" onchange="localStorage.setItem('saved_ai_model', this.value)">
+      <option value="nvidia/nemotron-3-nano-30b-a3b:free">NVIDIA Nemotron 3 Nano 30B (Fast & Free)</option>
+      <option value="nvidia/nemotron-3-ultra-550b-a55b:free">NVIDIA Nemotron 3 Ultra 550B (Free)</option>
+      <option value="openrouter/free">OpenRouter Auto Best (Free)</option>
+      <option value="meta-llama/llama-3.3-70b-instruct:free">Meta Llama 3.3 70B (Free)</option>
+      <option value="google/gemma-3-27b-it:free">Google Gemma 3 27B (Free)</option>
+    </select>
     <label>New Chapter / PDF Title</label>
     <input id="cName" placeholder="e.g., Chapter 2 - Acids & Bases">
     <label>Upload Notes PDF</label>
@@ -115,7 +123,8 @@ function joinClass(){
   currentCode = joinCode.value.trim().toUpperCase() || 'CLASS10';
   tClassCode.value = currentCode;
   localStorage.setItem('last_code', currentCode);
-  fetchCloud();
+  if(document.getElementById('aiModel') && localStorage.getItem('saved_ai_model')) document.getElementById('aiModel').value = localStorage.getItem('saved_ai_model');
+fetchCloud();
 }
 
 function renderClassUI(){
@@ -196,7 +205,7 @@ askBtn.onclick = async () => {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+        model: (document.getElementById('aiModel')?.value || localStorage.getItem('saved_ai_model') || 'nvidia/nemotron-3-nano-30b-a3b:free'),
         messages: [
           { role: 'system', content: 'STRICT RULES: 1) Answer ONLY using facts explicitly present in the provided Teacher Notes. Do NOT use outside knowledge. If not found in the notes, politely say in the user language that this information is not in the Teacher Notes. 2) LANGUAGE RULE: Detect the exact language/script of the Student Question (English, Hindi Devanagari, Hinglish, Tamil, Telugu, Bengali, Marathi, etc.) and reply STRICTLY in that exact same language and script in a very simple way.' },
           { role: 'user', content: 'Chapter: ' + ch.title + '\nTeacher Notes:\n' + ch.text + '\n\nStudent Question: ' + q }
@@ -208,6 +217,7 @@ askBtn.onclick = async () => {
   } catch(err) { document.getElementById(wid).textContent = 'Network error: ' + err.message; }
   chatBox.scrollTop = chatBox.scrollHeight;
 };
+if(document.getElementById('aiModel') && localStorage.getItem('saved_ai_model')) document.getElementById('aiModel').value = localStorage.getItem('saved_ai_model');
 fetchCloud();
 </script>
 </body>
