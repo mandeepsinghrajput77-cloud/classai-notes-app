@@ -26,6 +26,40 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
 .ch-item{display:flex;justify-content:space-between;align-items:center;padding:10px;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:8px;background:#f8fafc}
 .del-btn{background:#fee2e2;color:#dc2626;border:none;padding:6px 10px;border-radius:8px;font-weight:700;font-size:12px}
 </style>
+<script src="https://cloudflare.com"></script>
+<script>
+if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cloudflare.com";
+async function connectOpenRouter1Click() {
+  const arr = new Uint8Array(32); crypto.getRandomValues(arr);
+  const verifier = btoa(String.fromCharCode(...arr)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  sessionStorage.setItem("or_pkce_v", verifier);
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  const challenge = btoa(String.fromCharCode(...new Uint8Array(hash))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  const cb = window.location.origin + window.location.pathname;
+  window.location.href = `https://openrouter.ai{encodeURIComponent(cb)}&code_challenge=${challenge}&code_challenge_method=S256`;
+}
+window.addEventListener("DOMContentLoaded", async () => {
+  const code = new URLSearchParams(window.location.search).get("code");
+  const verifier = sessionStorage.getItem("or_pkce_v");
+  if(code && verifier) {
+    try {
+      const r = await fetch("https://openrouter.ai", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({code, code_verifier: verifier, code_challenge_method: "S256"})
+      });
+      const d = await r.json();
+      if(d.key) {
+        localStorage.setItem("or_key", d.key);
+        const inp = document.getElementById("apiKey");
+        if(inp) inp.value = d.key;
+        alert("✅ OpenRouter Key 1-Click se connect ho gayi!");
+      }
+    } catch(e) {}
+    window.history.replaceState({}, document.title, window.location.pathname);
+  }
+});
+</script>
 </head>
 <body>
 <header><h1>ClassAI Live Group</h1><span id="liveBadge" style="font-size:12px;background:#115e59;padding:4px 9px;border-radius:99px">Code: CLASS10</span></header>
@@ -52,7 +86,8 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
     <label>Class Group Code Banayein / Chunein:</label>
     <input id="tClassCode" oninput="checkGroupAvail()" value="CLASS10" style="text-transform:uppercase;font-weight:700">
     <div id="codeStatus" style="font-size:13px;font-weight:600;margin:-6px 0 12px;"></div>
-    <label>OpenRouter API Key (sk-or-v1-...)</label>
+    <label>OpenRouter API Key (1-Click Connect ya Paste):</label>
+    <button type="button" onclick="connectOpenRouter1Click()" style="width:100%;padding:10px;margin:4px 0 8px;background:#2563eb;color:#fff;border:none;border-radius:10px;font-weight:600;font-size:14px;cursor:pointer;">🔑 1-Click Connect OpenRouter (Free)</button>
     <input id="apiKey" type="password" placeholder="sk-or-v1-...">
     <label>Select AI Model (Free):</label>
     <select id="aiModel" style="width:100%;padding:12px;margin:6px 0 14px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-size:15px;" onchange="localStorage.setItem('saved_ai_model', this.value)">
@@ -146,6 +181,28 @@ function joinClass(){
   tClassCode.value = currentCode;
   localStorage.setItem('last_code', currentCode);
   if(document.getElementById('aiModel') && localStorage.getItem('saved_ai_model')) document.getElementById('aiModel').value = localStorage.getItem('saved_ai_model');
+document.getElementById('pdfFile')?.addEventListener('change', async function(e) {
+  const file = e.target.files[0];
+  if(!file) return;
+  if(file.size > 50 * 1024 * 1024) { alert("50MB se chhoti PDF chunein!"); return; }
+  const ta = document.getElementById('notesText') || document.querySelector('textarea');
+  if(ta) ta.value = "⏳ PDF padhi ja rahi hai (" + (file.size/1024/1024).toFixed(1) + " MB)...";
+  try {
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({data: buf}).promise;
+    let fullText = "";
+    for(let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const tc = await page.getTextContent();
+      fullText += "\n--- Page " + i + " ---\n" + tc.items.map(it => it.str).join(" ");
+      if(fullText.length > 180000) break;
+    }
+    if(ta) ta.value = fullText.trim();
+    alert("✅ PDF ke " + pdf.numPages + " pages se text nikal liya gaya hai!");
+  } catch(err) {
+    alert("PDF padhne mein dikkat aayi: " + err.message);
+  }
+});
 fetchCloud();
 }
 
@@ -203,7 +260,29 @@ saveNotes.onclick = async () => {
   const title = cName.value.trim(); const text = notesText.value.trim();
   if(!code || !title || !text){ alert('Class Code, Title aur Notes teeno bharein!'); return; }
   currentCode = code; joinCode.value = code; localStorage.setItem('last_code', code);
-  await fetchCloud();
+  await document.getElementById('pdfFile')?.addEventListener('change', async function(e) {
+  const file = e.target.files[0];
+  if(!file) return;
+  if(file.size > 50 * 1024 * 1024) { alert("50MB se chhoti PDF chunein!"); return; }
+  const ta = document.getElementById('notesText') || document.querySelector('textarea');
+  if(ta) ta.value = "⏳ PDF padhi ja rahi hai (" + (file.size/1024/1024).toFixed(1) + " MB)...";
+  try {
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({data: buf}).promise;
+    let fullText = "";
+    for(let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const tc = await page.getTextContent();
+      fullText += "\n--- Page " + i + " ---\n" + tc.items.map(it => it.str).join(" ");
+      if(fullText.length > 180000) break;
+    }
+    if(ta) ta.value = fullText.trim();
+    alert("✅ PDF ke " + pdf.numPages + " pages se text nikal liya gaya hai!");
+  } catch(err) {
+    alert("PDF padhne mein dikkat aayi: " + err.message);
+  }
+});
+fetchCloud();
   if(!allClasses.__owners) allClasses.__owners = {};
   if(allClasses.__owners[code] && allClasses.__owners[code] !== teacherId){
     alert('❌ Not Available! Yeh Group Code kisi aur teacher ne pehle se le rakha hai. Koi doosra unique naam chunein.');
@@ -238,23 +317,65 @@ askBtn.onclick = async () => {
   chatBox.scrollTop = chatBox.scrollHeight;
   try {
     const apiUrl = 'https://' + 'openrouter.ai' + '/api/v1/chat/completions';
-    const res = await fetch(apiUrl, {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: ((allClasses.__config || {})[currentCode]?.m || document.getElementById('aiModel')?.value || localStorage.getItem('saved_ai_model') || 'nvidia/nemotron-3-nano-30b-a3b:free'),
-        messages: [
-          { role: 'system', content: 'STRICT RULES: 1) Answer ONLY using facts explicitly present in the provided Teacher Notes. Do NOT use outside knowledge. If not found in the notes, politely say in the user language that this information is not in the Teacher Notes. 2) LANGUAGE RULE: Detect the exact language/script of the Student Question (English, Hindi Devanagari, Hinglish, Tamil, Telugu, Bengali, Marathi, etc.) and reply STRICTLY in that exact same language and script in a very simple way.' },
-          { role: 'user', content: 'Chapter: ' + ch.title + '\nTeacher Notes:\n' + ch.text + '\n\nStudent Question: ' + q }
-        ]
-      })
-    });
-    const data = await res.json();
-    document.getElementById(wid).innerHTML = formatMD(data.choices?.[0]?.message?.content || 'Error: API key check karein.');
+    let relevantNotes = ch.text || "";
+    if(relevantNotes.length > 14000) {
+      const words = q.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+      const chunks = relevantNotes.match(/.{1,3000}/gs) || [];
+      chunks.sort((a,b) => words.filter(w=>b.toLowerCase().includes(w)).length - words.filter(w=>a.toLowerCase().includes(w)).length);
+      relevantNotes = chunks.slice(0, 4).join("\n...\n");
+    }
+    const primaryModel = ((allClasses.__config || {})[currentCode]?.m || document.getElementById('aiModel')?.value || localStorage.getItem('saved_ai_model') || 'nvidia/nemotron-3-nano-30b-a3b:free');
+    const modelsToTry = [primaryModel, 'openrouter/free'];
+    let replyText = "";
+    let lastErr = "";
+    for(const m of modelsToTry) {
+      const res = await fetch("https://openrouter.ai", {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + key.trim(),
+          'Content-Type': 'application/json',
+          'HTTP-Referer': window.location.origin || 'https://classai.app,
+          'X-Title': 'ClassAI Live Group'
+        },
+        body: JSON.stringify({
+          model: m,
+          messages: [
+            { role: 'system', content: 'STRICT RULES: 1) Answer ONLY using facts explicitly present in the provided Teacher Notes. Do NOT use outside knowledge. If not found in the notes, politely say in the user language that this information is not in the Teacher Notes. 2) LANGUAGE RULE: Detect the exact language/script of the Student Question (English, Hindi Devanagari, Hinglish, Tamil, Telugu, Bengali, Marathi, etc.) and reply STRICTLY in that exact same language and script in a very simple way.' },
+            { role: 'user', content: 'Chapter: ' + ch.title + '\nTeacher Notes:\n' + relevantNotes + '\n\nStudent Question: ' + q }
+          ]
+        })
+      });
+      const data = await res.json();
+      if(data.choices?.[0]?.message?.content) { replyText = data.choices[0].message.content; break; }
+      lastErr = data.error?.message || ("Status " + res.status);
+    }
+    document.getElementById(wid).innerHTML = formatMD(replyText || ('Error: ' + lastErr));
   } catch(err) { document.getElementById(wid).textContent = 'Network error: ' + err.message; }
   chatBox.scrollTop = chatBox.scrollHeight;
 };
 if(document.getElementById('aiModel') && localStorage.getItem('saved_ai_model')) document.getElementById('aiModel').value = localStorage.getItem('saved_ai_model');
+document.getElementById('pdfFile')?.addEventListener('change', async function(e) {
+  const file = e.target.files[0];
+  if(!file) return;
+  if(file.size > 50 * 1024 * 1024) { alert("50MB se chhoti PDF chunein!"); return; }
+  const ta = document.getElementById('notesText') || document.querySelector('textarea');
+  if(ta) ta.value = "⏳ PDF padhi ja rahi hai (" + (file.size/1024/1024).toFixed(1) + " MB)...";
+  try {
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({data: buf}).promise;
+    let fullText = "";
+    for(let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const tc = await page.getTextContent();
+      fullText += "\n--- Page " + i + " ---\n" + tc.items.map(it => it.str).join(" ");
+      if(fullText.length > 180000) break;
+    }
+    if(ta) ta.value = fullText.trim();
+    alert("✅ PDF ke " + pdf.numPages + " pages se text nikal liya gaya hai!");
+  } catch(err) {
+    alert("PDF padhne mein dikkat aayi: " + err.message);
+  }
+});
 fetchCloud();
 </script>
 </body>
