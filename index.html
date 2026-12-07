@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>ClassAI - Live Group Notes</title>
 <style>
 *{box-sizing:border-box;font-family:system-ui,sans-serif;margin:0;padding:0}
@@ -15,10 +16,12 @@ header h1{font-size:18px}
 .card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 2px 6px rgba(0,0,0,.06);margin-bottom:14px;border:1px solid #e2e8f0}
 label{display:block;font-size:13px;font-weight:700;margin-bottom:6px;color:#334155}
 input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px solid #cbd5e1;margin-bottom:12px;font-size:14px;background:#fff}
-.btn{width:100%;padding:12px;border:none;border-radius:10px;background:#0f766e;color:#fff;font-weight:700;font-size:15px}
+.btn{width:100%;padding:12px;border:none;border-radius:10px;background:#0f766e;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+.btn:disabled{opacity:.6;cursor:not-allowed}
+.btn-sub{background:#0284c7;font-size:13px;white-space:nowrap}
 .row{display:flex;gap:8px;margin-bottom:12px}
 .row input{margin-bottom:0;flex:1;text-transform:uppercase;font-weight:700}
-.row button{width:auto;padding:0 18px}
+.row button{width:auto;padding:0 16px}
 .chat{max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
 .msg{padding:11px 14px;border-radius:12px;font-size:14px;line-height:1.5}
 .u{background:#0f766e;color:#fff;align-self:flex-end;max-width:85%}
@@ -28,29 +31,43 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
 </style>
 </head>
 <body>
-<header><h1>ClassAI Live Group</h1><span id="liveBadge" style="font-size:12px;background:#115e59;padding:4px 9px;border-radius:99px">Code: CLASS10</span></header>
+<header>
+  <h1>ClassAI Live Group</h1>
+  <span id="liveBadge" style="font-size:12px;background:#115e59;padding:4px 9px;border-radius:99px">Code: CLASS10</span>
+</header>
+
 <div class="tabs">
   <button class="tab active" id="tStudent" onclick="showTab('s')">Student Doubt Chat</button>
   <button class="tab" id="tTeacher" onclick="showTab('t')">Teacher Upload Notes</button>
 </div>
+
 <div class="box" id="studentView">
   <div class="card">
     <label>Enter Class Group Code:</label>
-    <div class="row"><input id="joinCode" value="CLASS10"><button class="btn" onclick="joinClass()">Join</button></div>
+    <div class="row">
+      <input id="joinCode" value="CLASS10">
+      <button class="btn" onclick="joinClass()">Join</button>
+    </div>
     <label>Select Chapter / PDF Notes:</label>
     <select id="chapterSelect" onchange="renderSelectedChapter()"></select>
     <p id="notePreview" style="font-size:13px;color:#475569;max-height:80px;overflow-y:auto;background:#f8fafc;padding:8px;border-radius:8px"></p>
   </div>
   <div class="card">
-    <div class="chat" id="chatBox"><div class="msg ai">Namaste! Class Code daalkar Join dabayein aur apna sawal kisi bhi bhasha mein poochein.</div></div>
+    <div class="chat" id="chatBox">
+      <div class="msg ai">Namaste! Class Code daalkar Join dabayein aur apna sawal kisi bhi bhasha mein poochein.</div>
+    </div>
     <input id="qInput" placeholder="Apna sawal likhein...">
     <button class="btn" id="askBtn">AI se Jawaab Poochein →</button>
   </div>
 </div>
+
 <div class="box" id="teacherView" style="display:none">
   <div class="card">
     <label>Class Group Code Banayein / Chunein:</label>
-    <input id="tClassCode" value="CLASS10" style="text-transform:uppercase;font-weight:700">
+    <div class="row">
+      <input id="tClassCode" placeholder="e.g. PHYSICS" style="text-transform:uppercase;font-weight:700">
+      <button type="button" class="btn btn-sub" onclick="makeUniqueCode()">✨ Unique Code</button>
+    </div>
     <label>OpenRouter API Key (sk-or-v1-...)</label>
     <input id="apiKey" type="password" placeholder="sk-or-v1-...">
     <label>New Chapter / PDF Title</label>
@@ -61,54 +78,108 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
     <textarea id="notesText" rows="5"></textarea>
     <button class="btn" id="saveNotes">☁️ Upload & Publish to Class Code</button>
   </div>
-  <div class="card"><label>Online Chapters:</label><div id="savedList"></div></div>
+  <div class="card">
+    <label>Online Chapters:</label>
+    <div id="savedList"></div>
+  </div>
 </div>
+
 <script>
+const $ = (id) => document.getElementById(id);
+const liveBadge = $('liveBadge'), joinCode = $('joinCode'), chapterSelect = $('chapterSelect'),
+      notePreview = $('notePreview'), chatBox = $('chatBox'), qInput = $('qInput'), askBtn = $('askBtn'),
+      tClassCode = $('tClassCode'), apiKey = $('apiKey'), cName = $('cName'), pdfFile = $('pdfFile'),
+      notesText = $('notesText'), saveNotes = $('saveNotes'), savedList = $('savedList');
+
 const JB_BIN = "6b16558575de94618d4883d4";
 const JB_KEY = "$2a$10$trOcCAkNzLJ1/Zot2KOOvOnTMGYhcIVl19RN0l0L5mplOc6apPFFK";
 const JB_URL = "https://" + "api.jsonbin.io" + "/v3/b/" + JB_BIN;
+const AI_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free';
 
 function formatMD(t){
-  return t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+  return String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
     .replace(/\*\*(.*?)\*\*/g,"<b>$1</b>")
     .replace(/^\s*\*\s+(.*)$/gm,"• $1")
     .replace(/\n/g,"<br>");
 }
-function showTab(w){
-  document.getElementById('studentView').style.display = w==='s'?'block':'none';
-  document.getElementById('teacherView').style.display = w==='t'?'block':'none';
-  document.getElementById('tStudent').className = 'tab'+(w==='s'?' active':'');
-  document.getElementById('tTeacher').className = 'tab'+(w==='t'?' active':'');
+
+function addMsg(text, cls){
+  const d = document.createElement('div');
+  d.className = 'msg ' + cls;
+  d.textContent = text;
+  chatBox.appendChild(d);
+  chatBox.scrollTop = chatBox.scrollHeight;
+  return d;
 }
 
+function showTab(w){
+  $('studentView').style.display = w === 's' ? 'block' : 'none';
+  $('teacherView').style.display = w === 't' ? 'block' : 'none';
+  $('tStudent').className = 'tab' + (w === 's' ? ' active' : '');
+  $('tTeacher').className = 'tab' + (w === 't' ? ' active' : '');
+}
+
+/* PDF.js (local file) */
 const s = document.createElement('script');
 s.src = './vendor/pdf.min.js';
-s.onload = () => { if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.js'; };
+s.onload = () => { if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.js'; };
 document.head.appendChild(s);
 
 let allClasses = {};
 let currentCode = (localStorage.getItem('last_code') || 'CLASS10').toUpperCase();
-joinCode.value = currentCode; tClassCode.value = currentCode;
+joinCode.value = currentCode;
+tClassCode.value = currentCode;
 apiKey.value = localStorage.getItem('or_key') || '';
 
+/* Naya unique code */
+function makeUniqueCode(){
+  let base = tClassCode.value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  base = base.split('-')[0];
+  if (!base) base = "CLASS";
+  let newCode = "";
+  do {
+    newCode = base + "-" + Math.floor(1000 + Math.random() * 9000);
+  } while (allClasses[newCode]);
+
+  tClassCode.value = newCode;
+  currentCode = newCode;
+  renderClassUI();
+  alert("Aapka naya Unique Code ban gaya hai: " + newCode + "\nIsse apne students ke saath share karein!");
+}
+
+/* Cloud: fetch (true = success, false = fail) */
 async function fetchCloud(){
   liveBadge.textContent = 'Syncing...';
-  try{
+  try {
     const r = await fetch(JB_URL + '/latest', { headers: { 'X-Master-Key': JB_KEY } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
     const d = await r.json();
     allClasses = d.record || {};
     renderClassUI();
-  }catch(e){ liveBadge.textContent = 'Offline'; }
+    return true;
+  } catch (e) {
+    liveBadge.textContent = 'Offline';
+    return false;
+  }
 }
 
+/* Cloud: save (true = success) */
 async function saveCloud(){
   liveBadge.textContent = 'Uploading...';
-  await fetch(JB_URL, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'X-Master-Key': JB_KEY },
-    body: JSON.stringify(allClasses)
-  });
-  renderClassUI();
+  try {
+    const r = await fetch(JB_URL, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Master-Key': JB_KEY },
+      body: JSON.stringify(allClasses)
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    renderClassUI();
+    return true;
+  } catch (e) {
+    liveBadge.textContent = 'Offline';
+    alert('Upload fail ho gaya (' + e.message + '). Internet check karke dobara try karein.');
+    return false;
+  }
 }
 
 function joinClass(){
@@ -121,19 +192,33 @@ function joinClass(){
 function renderClassUI(){
   liveBadge.textContent = 'Code: ' + currentCode;
   const list = allClasses[currentCode] || [];
-  chapterSelect.innerHTML = ''; savedList.innerHTML = '';
-  if(!list.length){
+  chapterSelect.innerHTML = '';
+  savedList.innerHTML = '';
+
+  if (!list.length) {
     chapterSelect.innerHTML = '<option value="">Is code par abhi koi notes nahi hain</option>';
     notePreview.textContent = 'Teacher ne is Class Code (' + currentCode + ') par abhi notes upload nahi kiye hain.';
     savedList.innerHTML = '<p style="font-size:13px;color:#64748b">Koi chapter nahi hai.</p>';
     return;
   }
+
   list.forEach((ch, idx) => {
     const opt = document.createElement('option');
-    opt.value = idx; opt.textContent = ch.title;
+    opt.value = idx;
+    opt.textContent = ch.title;
     chapterSelect.appendChild(opt);
-    const row = document.createElement('div'); row.className = 'ch-item';
-    row.innerHTML = '<span style="font-size:13px;font-weight:600">' + ch.title + '</span><button class="del-btn" onclick="delChapter(' + idx + ')">Delete</button>';
+
+    const row = document.createElement('div');
+    row.className = 'ch-item';
+    const span = document.createElement('span');
+    span.style.cssText = 'font-size:13px;font-weight:600';
+    span.textContent = ch.title;
+    const btn = document.createElement('button');
+    btn.className = 'del-btn';
+    btn.textContent = 'Delete';
+    btn.addEventListener('click', () => delChapter(idx));
+    row.appendChild(span);
+    row.appendChild(btn);
     savedList.appendChild(row);
   });
   renderSelectedChapter();
@@ -146,57 +231,93 @@ function renderSelectedChapter(){
 }
 
 async function delChapter(idx){
-  if(!allClasses[currentCode]) return;
+  if (!allClasses[currentCode]) return;
+  if (!confirm('Ye chapter delete karna hai?')) return;
+  if (!(await fetchCloud())) { alert('Internet nahi hai, delete nahi ho sakta.'); return; }
+  if (!allClasses[currentCode]) return;
   allClasses[currentCode].splice(idx, 1);
   await saveCloud();
 }
 
 pdfFile.onchange = async (e) => {
-  const file = e.target.files[0]; if(!file) return;
-  if(!cName.value.trim()) cName.value = file.name.replace(/\.pdf$/i, '');
-  const buf = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({data:buf}).promise;
-  let full = '';
-  for(let i=1; i<=Math.min(pdf.numPages,10); i++){
-    const page = await pdf.getPage(i);
-    const txt = await page.getTextContent();
-    full += txt.items.map(x=>x.str).join(' ') + '\n';
+  const file = e.target.files[0];
+  if (!file) return;
+  if (!window.pdfjsLib) { alert('PDF reader load nahi hua. vendor/pdf.min.js file check karein.'); return; }
+  if (!cName.value.trim()) cName.value = file.name.replace(/\.pdf$/i, '');
+  try {
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+    let full = '';
+    for (let i = 1; i <= Math.min(pdf.numPages, 10); i++) {
+      const page = await pdf.getPage(i);
+      const txt = await page.getTextContent();
+      full += txt.items.map(x => x.str).join(' ') + '\n';
+    }
+    notesText.value = full.trim();
+    alert('PDF text extract ho gaya! Ab Upload & Publish par tap karein.');
+  } catch (err) {
+    alert('PDF padhne me error: ' + err.message);
   }
-  notesText.value = full.trim();
-  alert('PDF text extract ho gaya! Ab Upload & Publish par tap karein.');
 };
 
 saveNotes.onclick = async () => {
-  if(apiKey.value.trim()) localStorage.setItem('or_key', apiKey.value.trim());
+  if (apiKey.value.trim()) localStorage.setItem('or_key', apiKey.value.trim());
   const code = tClassCode.value.trim().toUpperCase();
-  const title = cName.value.trim(); const text = notesText.value.trim();
-  if(!code || !title || !text){ alert('Class Code, Title aur Notes teeno bharein!'); return; }
-  currentCode = code; joinCode.value = code; localStorage.setItem('last_code', code);
-  if(!allClasses[code]) allClasses[code] = [];
-  allClasses[code].push({ id: Date.now(), title, text });
-  cName.value = ''; notesText.value = ''; pdfFile.value = '';
-  await saveCloud();
-  alert('Notes Online Publish ho gaye! Students ab "' + code + '" daalkar dekh sakte hain.');
-  showTab('s');
+  const title = cName.value.trim();
+  const text = notesText.value.trim();
+  if (!code || !title || !text) { alert('Class Code, Title aur Notes teeno bharein!'); return; }
+
+  saveNotes.disabled = true;
+  try {
+    // Taaza data lo; fail hua to save mat karo (poora database overwrite hone se bachne ke liye)
+    if (!(await fetchCloud())) {
+      alert('Internet / server problem. Abhi upload nahi ho sakta, thodi der baad try karein.');
+      return;
+    }
+
+    const mySavedCode = (localStorage.getItem('last_code') || '').toUpperCase();
+    if (allClasses[code] && allClasses[code].length > 0 && code !== mySavedCode) {
+      const proceed = confirm('⚠️ Savdhaan: "' + code + '" naam ka group pehle se kisi teacher ne bana rakha hai!\n\nKya yeh aapka hi group hai? Agar nahi, to "Cancel" dabayein aur "✨ Unique Code" button par click karein.');
+      if (!proceed) return;
+    }
+
+    currentCode = code;
+    joinCode.value = code;
+    localStorage.setItem('last_code', code);
+    if (!allClasses[code]) allClasses[code] = [];
+    allClasses[code].push({ id: Date.now(), title, text });
+
+    if (await saveCloud()) {
+      cName.value = ''; notesText.value = ''; pdfFile.value = '';
+      alert('Notes Online Publish ho gaye! Students ab "' + code + '" daalkar dekh sakte hain.');
+      showTab('s');
+    }
+  } finally {
+    saveNotes.disabled = false;
+  }
 };
 
 askBtn.onclick = async () => {
-  const q = qInput.value.trim(); const key = localStorage.getItem('or_key');
-  const list = allClasses[currentCode] || []; const ch = list[chapterSelect.value || 0];
-  if(!q || !ch){ alert('Pehle sahi Class Code Join karein aur Chapter chunein!'); return; }
-  if(!key){ alert('Pehle Teacher tab mein API Key daalein!'); showTab('t'); return; }
-  chatBox.innerHTML += '<div class="msg u">' + q + '</div>';
+  const q = qInput.value.trim();
+  const key = localStorage.getItem('or_key');
+  const list = allClasses[currentCode] || [];
+  const ch = list[chapterSelect.value || 0];
+
+  if (!q || !ch) { alert('Pehle sahi Class Code Join karein, Chapter chunein aur sawal likhein!'); return; }
+  if (!key) { alert('Pehle Teacher tab mein API Key daalein!'); showTab('t'); return; }
+
+  addMsg(q, 'u');
   qInput.value = '';
-  const wid = 'w' + Date.now();
-  chatBox.innerHTML += '<div class="msg ai" id="' + wid + '">AI samjha raha hai...</div>';
-  chatBox.scrollTop = chatBox.scrollHeight;
+  const waiting = addMsg('AI samjha raha hai...', 'ai');
+  askBtn.disabled = true;
+
   try {
     const apiUrl = 'https://' + 'openrouter.ai' + '/api/v1/chat/completions';
     const res = await fetch(apiUrl, {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+        model: AI_MODEL,
         messages: [
           { role: 'system', content: 'STRICT RULES: 1) Answer ONLY using facts explicitly present in the provided Teacher Notes. Do NOT use outside knowledge. If not found in the notes, politely say in the user language that this information is not in the Teacher Notes. 2) LANGUAGE RULE: Detect the exact language/script of the Student Question (English, Hindi Devanagari, Hinglish, Tamil, Telugu, Bengali, Marathi, etc.) and reply STRICTLY in that exact same language and script in a very simple way.' },
           { role: 'user', content: 'Chapter: ' + ch.title + '\nTeacher Notes:\n' + ch.text + '\n\nStudent Question: ' + q }
@@ -204,10 +325,18 @@ askBtn.onclick = async () => {
       })
     });
     const data = await res.json();
-    document.getElementById(wid).innerHTML = formatMD(data.choices?.[0]?.message?.content || 'Error: API key check karein.');
-  } catch(err) { document.getElementById(wid).textContent = 'Network error: ' + err.message; }
+    const out = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+    if (out) waiting.innerHTML = formatMD(out);
+    else waiting.textContent = 'Error: ' + ((data.error && data.error.message) || 'API key ya model check karein.');
+  } catch (err) {
+    waiting.textContent = 'Network error: ' + err.message;
+  }
+  askBtn.disabled = false;
   chatBox.scrollTop = chatBox.scrollHeight;
 };
+
+qInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') askBtn.click(); });
+
 fetchCloud();
 </script>
 </body>
