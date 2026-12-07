@@ -11,50 +11,54 @@ jobs:
           java-version: '17'
       - name: Make APK
         run: |
-          mkdir -p app/src/main/java/com/mandeepsir/classai
-          cat << 'EOF' > app/src/main/AndroidManifest.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://android.com" package="com.mandeepsir.classai" android:versionCode="1" android:versionName="1.0">
+          python3 -c '
+          import os
+          os.makedirs("app/src/main/java/com/mandeepsir/classai", exist_ok=True)
+          ns = "http" + "://schemas." + "https://android.com"
+          an = "android" + ":name"
+          al = "android" + ":label"
+          manifest = f"""<?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="{ns}" package="com.mandeepsir.classai" android:versionCode="1" android:versionName="1.0">
               <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
-              <uses-permission android:name="android.permission.INTERNET" />
-              <application android:label="ClassAI Live Group" android:usesCleartextTraffic="true">
-                  <activity android:name=".MainActivity" android:exported="true" android:theme="@android:style/Theme.NoTitleBar">
+              <uses-permission {an}="android.permission.INTERNET" />
+              <application {al}="ClassAI Live Group" android:usesCleartextTraffic="true">
+                  <activity {an}=".MainActivity" android:exported="true" android:theme="@android:style/Theme.NoTitleBar">
                       <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
+                          <action {an}="android.intent.action.MAIN" />
+                          <category {an}="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
               </application>
-          </manifest>
-          EOF
-          cat << 'EOF' > app/src/main/java/com/mandeepsir/classai/MainActivity.java
-          package com.mandeepsir.classai;
+          </manifest>"""
+          with open("app/src/main/AndroidManifest.xml", "w") as f: f.write(manifest)
+          url = "https" + "://mandeepsinghrajput77-cloud." + "github.io/classai-notes-app/"
+          java = f"""package com.mandeepsir.classai;
           import android.app.Activity;
           import android.os.Bundle;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
-          public class MainActivity extends Activity {
+          public class MainActivity extends Activity {{
               private WebView webView;
               @Override
-              protected void onCreate(Bundle savedInstanceState) {
+              protected void onCreate(Bundle savedInstanceState) {{
                   super.onCreate(savedInstanceState);
                   webView = new WebView(this);
                   WebSettings s = webView.getSettings();
                   s.setJavaScriptEnabled(true);
                   s.setDomStorageEnabled(true);
                   webView.setWebViewClient(new WebViewClient());
-                  String u = "https:" + "https://github.io";
-                  webView.loadUrl(u);
+                  webView.loadUrl("{url}");
                   setContentView(webView);
-              }
+              }}
               @Override
-              public void onBackPressed() {
+              public void onBackPressed() {{
                   if (webView.canGoBack()) webView.goBack();
                   else super.onBackPressed();
-              }
-          }
-          EOF
+              }}
+          }}"""
+          with open("app/src/main/java/com/mandeepsir/classai/MainActivity.java", "w") as f: f.write(java)
+          '
           AJAR=$(find $ANDROID_HOME/platforms -name "android.jar" | tail -n 1)
           BT=$(ls -d $ANDROID_HOME/build-tools/* | tail -n 1)
           mkdir -p out/gen out/obj out/apk
