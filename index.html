@@ -50,7 +50,8 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
 <div class="box" id="teacherView" style="display:none">
   <div class="card">
     <label>Class Group Code Banayein / Chunein:</label>
-    <input id="tClassCode" value="CLASS10" style="text-transform:uppercase;font-weight:700">
+    <input id="tClassCode" oninput="checkGroupAvail()" value="CLASS10" style="text-transform:uppercase;font-weight:700">
+    <div id="codeStatus" style="font-size:13px;font-weight:600;margin:-6px 0 12px;"></div>
     <label>OpenRouter API Key (sk-or-v1-...)</label>
     <input id="apiKey" type="password" placeholder="sk-or-v1-...">
     <label>Select AI Model (Free):</label>
@@ -95,6 +96,25 @@ s.onload = () => { if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 
 document.head.appendChild(s);
 
 let allClasses = {};
+let teacherId = localStorage.getItem('teacher_uid');
+if(!teacherId){ teacherId = 'T_' + Math.random().toString(36).substr(2,9); localStorage.setItem('teacher_uid', teacherId); }
+function checkGroupAvail(){
+  const st = document.getElementById('codeStatus');
+  if(!st) return;
+  const c = tClassCode.value.trim().toUpperCase();
+  if(!c){ st.textContent = ''; return; }
+  const owners = allClasses.__owners || {};
+  if(owners[c] && owners[c] !== teacherId){
+    st.style.color = '#dc2626';
+    st.textContent = '❌ Not Available (Yeh group name pehle se liya ja chuka hai)';
+  } else if(owners[c] === teacherId){
+    st.style.color = '#16a34a';
+    st.textContent = '✅ Aapka Apna Group (Available)';
+  } else {
+    st.style.color = '#16a34a';
+    st.textContent = '✅ Available';
+  }
+}
 let currentCode = (localStorage.getItem('last_code') || 'CLASS10').toUpperCase();
 joinCode.value = currentCode; tClassCode.value = currentCode;
 apiKey.value = localStorage.getItem('or_key') || '';
@@ -106,6 +126,7 @@ async function fetchCloud(){
     const d = await r.json();
     allClasses = d.record || {};
     renderClassUI();
+    checkGroupAvail();
   }catch(e){ liveBadge.textContent = 'Offline'; }
 }
 
@@ -117,6 +138,7 @@ async function saveCloud(){
     body: JSON.stringify(allClasses)
   });
   renderClassUI();
+    checkGroupAvail();
 }
 
 function joinClass(){
@@ -181,6 +203,14 @@ saveNotes.onclick = async () => {
   const title = cName.value.trim(); const text = notesText.value.trim();
   if(!code || !title || !text){ alert('Class Code, Title aur Notes teeno bharein!'); return; }
   currentCode = code; joinCode.value = code; localStorage.setItem('last_code', code);
+  await fetchCloud();
+  if(!allClasses.__owners) allClasses.__owners = {};
+  if(allClasses.__owners[code] && allClasses.__owners[code] !== teacherId){
+    alert('❌ Not Available! Yeh Group Code kisi aur teacher ne pehle se le rakha hai. Koi doosra unique naam chunein.');
+    checkGroupAvail();
+    return;
+  }
+  allClasses.__owners[code] = teacherId;
   if(!allClasses[code]) allClasses[code] = [];
   allClasses[code].push({ id: Date.now(), title, text });
   cName.value = ''; notesText.value = ''; pdfFile.value = '';
