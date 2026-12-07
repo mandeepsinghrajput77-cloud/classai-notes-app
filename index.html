@@ -108,7 +108,6 @@ window.addEventListener("DOMContentLoaded", async () => {
     <button class="btn" id="saveNotes">☁️ Upload & Publish to Class Code</button>
   </div>
   <div class="card"><label>Online Chapters:</label><div id="savedList"></div></div>
-</div>
   <div class="card">
     <h3 style="margin:0 0 8px;color:#0f766e;font-size:16px;">📝 1-Click Test / Quiz Generator</h3>
     <label>Chapter Chunein:</label>
@@ -327,7 +326,7 @@ function copyQuizText() {
 }
 
 if(document.getElementById('stuName') && localStorage.getItem('stu_name')) document.getElementById('stuName').value = localStorage.getItem('stu_name');
-fetchCloud().then(() => { syncQuizChapters(); loadTeacherReport(); });
+Promise.resolve(fetchCloud()).then(() => { syncQuizChapters(); loadTeacherReport(); });
 }
 
 function renderClassUI(){
@@ -507,7 +506,7 @@ function copyQuizText() {
 }
 
 if(document.getElementById('stuName') && localStorage.getItem('stu_name')) document.getElementById('stuName').value = localStorage.getItem('stu_name');
-fetchCloud().then(() => { syncQuizChapters(); loadTeacherReport(); });
+Promise.resolve(fetchCloud()).then(() => { syncQuizChapters(); loadTeacherReport(); });
   if(!allClasses.__owners) allClasses.__owners = {};
   if(allClasses.__owners[code] && allClasses.__owners[code] !== teacherId){
     alert('❌ Not Available! Yeh Group Code kisi aur teacher ne pehle se le rakha hai. Koi doosra unique naam chunein.');
@@ -528,7 +527,7 @@ fetchCloud().then(() => { syncQuizChapters(); loadTeacherReport(); });
 
 askBtn.onclick = async () => {
   const q = qInput.value.trim();
-  if(q) logStudentActivity('doubt', ch?.title, q);
+  if(q) logStudentActivity('doubt', document.getElementById('chapterSelect')?.selectedOptions?.[0]?.text || 'General', q);
   const cfg = (allClasses.__config || {})[currentCode] || {};
   let sharedKey = '';
   try { if(cfg.k) sharedKey = atob(cfg.k); } catch(e){}
@@ -703,7 +702,7 @@ function copyQuizText() {
 }
 
 if(document.getElementById('stuName') && localStorage.getItem('stu_name')) document.getElementById('stuName').value = localStorage.getItem('stu_name');
-fetchCloud().then(() => { syncQuizChapters(); loadTeacherReport(); });
+Promise.resolve(fetchCloud()).then(() => { syncQuizChapters(); loadTeacherReport(); });
 </script>
 </body>
 </html>
