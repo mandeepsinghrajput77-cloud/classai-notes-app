@@ -69,6 +69,8 @@ window.addEventListener("DOMContentLoaded", async () => {
 </div>
 <div class="box" id="studentView">
   <div class="card">
+    <label>Apna Naam (Attendance ke liye):</label>
+    <input id="stuName" placeholder="e.g., Rahul Kumar" oninput="localStorage.setItem('stu_name', this.value)" style="margin-bottom:10px;">
     <label>Enter Class Group Code:</label>
     <div class="row"><input id="joinCode" value="CLASS10"><button class="btn" onclick="joinClass()">Join</button></div>
     <label>Select Chapter / PDF Notes:</label>
@@ -106,6 +108,23 @@ window.addEventListener("DOMContentLoaded", async () => {
     <button class="btn" id="saveNotes">☁️ Upload & Publish to Class Code</button>
   </div>
   <div class="card"><label>Online Chapters:</label><div id="savedList"></div></div>
+</div>
+  <div class="card">
+    <h3 style="margin:0 0 8px;color:#0f766e;font-size:16px;">📝 1-Click Test / Quiz Generator</h3>
+    <label>Chapter Chunein:</label>
+    <select id="quizChapSelect" style="width:100%;padding:10px;margin:4px 0 10px;border:1px solid #cbd5e1;border-radius:10px;"></select>
+    <button type="button" class="btn" id="genQuizBtn" onclick="generateQuizPaper()" style="background:#7c3aed;">🎯 Generate 5 MCQs + Important Q&A</button>
+    <div id="quizOutput" style="display:none;margin-top:12px;padding:12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;line-height:1.5;"></div>
+    <button type="button" id="copyQuizBtn" onclick="copyQuizText()" style="display:none;width:100%;margin-top:8px;padding:9px;background:#0f766e;color:#fff;border:none;border-radius:8px;font-weight:600;">📋 Copy Test Paper (WhatsApp Share)</button>
+  </div>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <h3 style="margin:0;color:#0f766e;font-size:16px;">📊 Student Attendance & Doubt Report</h3>
+      <button type="button" onclick="loadTeacherReport()" style="padding:5px 10px;background:#e2e8f0;border:none;border-radius:8px;font-size:12px;font-weight:600;">🔄 Refresh</button>
+    </div>
+    <div id="weakChapterBox" style="font-size:13px;padding:8px;background:#fef3c7;color:#92400e;border-radius:8px;margin-bottom:10px;font-weight:600;">Report dekhne ke liye Refresh dabayein</div>
+    <div id="reportList" style="max-height:240px;overflow-y:auto;font-size:13px;"></div>
+  </div>
 </div>
 <script>
 const JB_BIN = "6b16558575de94618d4883d4";
@@ -162,6 +181,8 @@ async function fetchCloud(){
     allClasses = d.record || {};
     renderClassUI();
     checkGroupAvail();
+    syncQuizChapters();
+    loadTeacherReport();
   }catch(e){ liveBadge.textContent = 'Offline'; }
 }
 
@@ -174,6 +195,8 @@ async function saveCloud(){
   });
   renderClassUI();
     checkGroupAvail();
+    syncQuizChapters();
+    loadTeacherReport();
 }
 
 function joinClass(){
@@ -203,7 +226,108 @@ document.getElementById('pdfFile')?.addEventListener('change', async function(e)
     alert("PDF padhne mein dikkat aayi: " + err.message);
   }
 });
-fetchCloud();
+
+function syncQuizChapters() {
+  const sel = document.getElementById('quizChapSelect');
+  if(!sel) return;
+  const code = (tClassCode.value || currentCode || 'CLASS10').trim().toUpperCase();
+  const list = allClasses[code] || [];
+  sel.innerHTML = list.map((c, idx) => `<option value="${idx}">${c.title}</option>`).join('') || '<option value="">Pehle notes upload karein</option>';
+}
+
+async function logStudentActivity(type, chapterTitle, questionText) {
+  try {
+    const sName = (document.getElementById('stuName')?.value || localStorage.getItem('stu_name') || 'Anonymous Student').trim();
+    if(!allClasses.__reports) allClasses.__reports = {};
+    if(!allClasses.__reports[currentCode]) allClasses.__reports[currentCode] = [];
+    allClasses.__reports[currentCode].unshift({
+      name: sName,
+      type: type,
+      chapter: chapterTitle || 'General',
+      q: questionText || 'Joined Class',
+      time: new Date().toLocaleString('en-IN', {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})
+    });
+    if(allClasses.__reports[currentCode].length > 100) allClasses.__reports[currentCode].pop();
+    if(typeof saveCloud === 'function') await saveCloud();
+  } catch(e) {}
+}
+
+function loadTeacherReport() {
+  syncQuizChapters();
+  const code = (tClassCode.value || currentCode || 'CLASS10').trim().toUpperCase();
+  const logs = (allClasses.__reports || {})[code] || [];
+  const box = document.getElementById('reportList');
+  const weak = document.getElementById('weakChapterBox');
+  if(!box || !weak) return;
+  if(!logs.length) {
+    weak.textContent = "Abhi tak is class code par kisi student ne doubt nahi pucha hai.";
+    box.innerHTML = "";
+    return;
+  }
+  const counts = {};
+  const students = new Set();
+  logs.forEach(l => {
+    students.add(l.name);
+    if(l.type === 'doubt') counts[l.chapter] = (counts[l.chapter] || 0) + 1;
+  });
+  const sortedCh = Object.entries(counts).sort((a,b) => b[1] - a[1]);
+  weak.innerHTML = `👥 Active Students: <b>${students.size}</b> (${Array.from(students).slice(0,5).join(', ')})<br>⚠️ Weakest Chapter: <b>${sortedCh[0] ? sortedCh[0][0] + ' (' + sortedCh[0][1] + ' doubts)' : 'None yet'}</b>`;
+  box.innerHTML = logs.map(l => `<div style="padding:8px;border-bottom:1px solid #e2e8f0;"><b>${l.name}</b> <span style="color:#64748b;font-size:11px;">(${l.time})</span><br><span style="color:#0f766e;font-size:12px;">📘 ${l.chapter}</span>: ${l.q}</div>`).join('');
+}
+
+let lastQuizRaw = "";
+async function generateQuizPaper() {
+  const code = (tClassCode.value || currentCode || 'CLASS10').trim().toUpperCase();
+  const list = allClasses[code] || [];
+  const idx = document.getElementById('quizChapSelect')?.value;
+  const ch = list[idx];
+  if(!ch) { alert("Pehle is class mein koi chapter upload karein!"); return; }
+  const key = (apiKey.value || localStorage.getItem('or_key') || '').trim();
+  if(!key) { alert("Pehle OpenRouter API Key daalein!"); return; }
+  const out = document.getElementById('quizOutput');
+  const btn = document.getElementById('genQuizBtn');
+  out.style.display = "block";
+  out.innerHTML = "⏳ AI aapke notes se Test Paper bana raha hai...";
+  btn.disabled = true;
+  try {
+    const model = document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free';
+    const res = await fetch("https://openrouter.ai", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + key,
+        "Content-Type": "application/json",
+        "HTTP-Referer": window.location.origin || "https://classai.app",
+        "X-Title": "ClassAI Quiz Generator"
+      },
+      body: JSON.stringify({
+        model: model,
+        messages: [
+          { role: "system", content: "Create a neat test paper strictly from the provided Teacher Notes in the same language as the notes. Include: Part A: 5 Multiple Choice Questions (MCQs) with 4 options (A,B,C,D) and Answer Key at the end. Part B: 3 Most Important Short Questions with crisp answers." },
+          { role: "user", content: "Chapter: " + ch.title + "\nNotes:\n" + (ch.text || "").slice(0, 14000) }
+        ]
+      })
+    });
+    const d = await res.json();
+    const txt = d.choices?.[0]?.message?.content;
+    if(txt) {
+      lastQuizRaw = txt;
+      out.innerHTML = typeof formatMD === "function" ? formatMD(txt) : txt.replace(/\n/g, "<br>");
+      document.getElementById('copyQuizBtn').style.display = "block";
+    } else {
+      out.textContent = "Error: " + (d.error?.message || "Test generate nahi ho paya");
+    }
+  } catch(e) { out.textContent = "Network error: " + e.message; }
+  btn.disabled = false;
+}
+
+function copyQuizText() {
+  if(!lastQuizRaw) return;
+  navigator.clipboard.writeText(lastQuizRaw);
+  alert("✅ Pura Test Paper copy ho gaya! Ab aap WhatsApp par paste karke bhej sakte hain.");
+}
+
+if(document.getElementById('stuName') && localStorage.getItem('stu_name')) document.getElementById('stuName').value = localStorage.getItem('stu_name');
+fetchCloud().then(() => { syncQuizChapters(); loadTeacherReport(); });
 }
 
 function renderClassUI(){
@@ -282,7 +406,108 @@ saveNotes.onclick = async () => {
     alert("PDF padhne mein dikkat aayi: " + err.message);
   }
 });
-fetchCloud();
+
+function syncQuizChapters() {
+  const sel = document.getElementById('quizChapSelect');
+  if(!sel) return;
+  const code = (tClassCode.value || currentCode || 'CLASS10').trim().toUpperCase();
+  const list = allClasses[code] || [];
+  sel.innerHTML = list.map((c, idx) => `<option value="${idx}">${c.title}</option>`).join('') || '<option value="">Pehle notes upload karein</option>';
+}
+
+async function logStudentActivity(type, chapterTitle, questionText) {
+  try {
+    const sName = (document.getElementById('stuName')?.value || localStorage.getItem('stu_name') || 'Anonymous Student').trim();
+    if(!allClasses.__reports) allClasses.__reports = {};
+    if(!allClasses.__reports[currentCode]) allClasses.__reports[currentCode] = [];
+    allClasses.__reports[currentCode].unshift({
+      name: sName,
+      type: type,
+      chapter: chapterTitle || 'General',
+      q: questionText || 'Joined Class',
+      time: new Date().toLocaleString('en-IN', {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})
+    });
+    if(allClasses.__reports[currentCode].length > 100) allClasses.__reports[currentCode].pop();
+    if(typeof saveCloud === 'function') await saveCloud();
+  } catch(e) {}
+}
+
+function loadTeacherReport() {
+  syncQuizChapters();
+  const code = (tClassCode.value || currentCode || 'CLASS10').trim().toUpperCase();
+  const logs = (allClasses.__reports || {})[code] || [];
+  const box = document.getElementById('reportList');
+  const weak = document.getElementById('weakChapterBox');
+  if(!box || !weak) return;
+  if(!logs.length) {
+    weak.textContent = "Abhi tak is class code par kisi student ne doubt nahi pucha hai.";
+    box.innerHTML = "";
+    return;
+  }
+  const counts = {};
+  const students = new Set();
+  logs.forEach(l => {
+    students.add(l.name);
+    if(l.type === 'doubt') counts[l.chapter] = (counts[l.chapter] || 0) + 1;
+  });
+  const sortedCh = Object.entries(counts).sort((a,b) => b[1] - a[1]);
+  weak.innerHTML = `👥 Active Students: <b>${students.size}</b> (${Array.from(students).slice(0,5).join(', ')})<br>⚠️ Weakest Chapter: <b>${sortedCh[0] ? sortedCh[0][0] + ' (' + sortedCh[0][1] + ' doubts)' : 'None yet'}</b>`;
+  box.innerHTML = logs.map(l => `<div style="padding:8px;border-bottom:1px solid #e2e8f0;"><b>${l.name}</b> <span style="color:#64748b;font-size:11px;">(${l.time})</span><br><span style="color:#0f766e;font-size:12px;">📘 ${l.chapter}</span>: ${l.q}</div>`).join('');
+}
+
+let lastQuizRaw = "";
+async function generateQuizPaper() {
+  const code = (tClassCode.value || currentCode || 'CLASS10').trim().toUpperCase();
+  const list = allClasses[code] || [];
+  const idx = document.getElementById('quizChapSelect')?.value;
+  const ch = list[idx];
+  if(!ch) { alert("Pehle is class mein koi chapter upload karein!"); return; }
+  const key = (apiKey.value || localStorage.getItem('or_key') || '').trim();
+  if(!key) { alert("Pehle OpenRouter API Key daalein!"); return; }
+  const out = document.getElementById('quizOutput');
+  const btn = document.getElementById('genQuizBtn');
+  out.style.display = "block";
+  out.innerHTML = "⏳ AI aapke notes se Test Paper bana raha hai...";
+  btn.disabled = true;
+  try {
+    const model = document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free';
+    const res = await fetch("https://openrouter.ai", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + key,
+        "Content-Type": "application/json",
+        "HTTP-Referer": window.location.origin || "https://classai.app",
+        "X-Title": "ClassAI Quiz Generator"
+      },
+      body: JSON.stringify({
+        model: model,
+        messages: [
+          { role: "system", content: "Create a neat test paper strictly from the provided Teacher Notes in the same language as the notes. Include: Part A: 5 Multiple Choice Questions (MCQs) with 4 options (A,B,C,D) and Answer Key at the end. Part B: 3 Most Important Short Questions with crisp answers." },
+          { role: "user", content: "Chapter: " + ch.title + "\nNotes:\n" + (ch.text || "").slice(0, 14000) }
+        ]
+      })
+    });
+    const d = await res.json();
+    const txt = d.choices?.[0]?.message?.content;
+    if(txt) {
+      lastQuizRaw = txt;
+      out.innerHTML = typeof formatMD === "function" ? formatMD(txt) : txt.replace(/\n/g, "<br>");
+      document.getElementById('copyQuizBtn').style.display = "block";
+    } else {
+      out.textContent = "Error: " + (d.error?.message || "Test generate nahi ho paya");
+    }
+  } catch(e) { out.textContent = "Network error: " + e.message; }
+  btn.disabled = false;
+}
+
+function copyQuizText() {
+  if(!lastQuizRaw) return;
+  navigator.clipboard.writeText(lastQuizRaw);
+  alert("✅ Pura Test Paper copy ho gaya! Ab aap WhatsApp par paste karke bhej sakte hain.");
+}
+
+if(document.getElementById('stuName') && localStorage.getItem('stu_name')) document.getElementById('stuName').value = localStorage.getItem('stu_name');
+fetchCloud().then(() => { syncQuizChapters(); loadTeacherReport(); });
   if(!allClasses.__owners) allClasses.__owners = {};
   if(allClasses.__owners[code] && allClasses.__owners[code] !== teacherId){
     alert('❌ Not Available! Yeh Group Code kisi aur teacher ne pehle se le rakha hai. Koi doosra unique naam chunein.');
@@ -303,6 +528,7 @@ fetchCloud();
 
 askBtn.onclick = async () => {
   const q = qInput.value.trim();
+  if(q) logStudentActivity('doubt', ch?.title, q);
   const cfg = (allClasses.__config || {})[currentCode] || {};
   let sharedKey = '';
   try { if(cfg.k) sharedKey = atob(cfg.k); } catch(e){}
@@ -376,7 +602,108 @@ document.getElementById('pdfFile')?.addEventListener('change', async function(e)
     alert("PDF padhne mein dikkat aayi: " + err.message);
   }
 });
-fetchCloud();
+
+function syncQuizChapters() {
+  const sel = document.getElementById('quizChapSelect');
+  if(!sel) return;
+  const code = (tClassCode.value || currentCode || 'CLASS10').trim().toUpperCase();
+  const list = allClasses[code] || [];
+  sel.innerHTML = list.map((c, idx) => `<option value="${idx}">${c.title}</option>`).join('') || '<option value="">Pehle notes upload karein</option>';
+}
+
+async function logStudentActivity(type, chapterTitle, questionText) {
+  try {
+    const sName = (document.getElementById('stuName')?.value || localStorage.getItem('stu_name') || 'Anonymous Student').trim();
+    if(!allClasses.__reports) allClasses.__reports = {};
+    if(!allClasses.__reports[currentCode]) allClasses.__reports[currentCode] = [];
+    allClasses.__reports[currentCode].unshift({
+      name: sName,
+      type: type,
+      chapter: chapterTitle || 'General',
+      q: questionText || 'Joined Class',
+      time: new Date().toLocaleString('en-IN', {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})
+    });
+    if(allClasses.__reports[currentCode].length > 100) allClasses.__reports[currentCode].pop();
+    if(typeof saveCloud === 'function') await saveCloud();
+  } catch(e) {}
+}
+
+function loadTeacherReport() {
+  syncQuizChapters();
+  const code = (tClassCode.value || currentCode || 'CLASS10').trim().toUpperCase();
+  const logs = (allClasses.__reports || {})[code] || [];
+  const box = document.getElementById('reportList');
+  const weak = document.getElementById('weakChapterBox');
+  if(!box || !weak) return;
+  if(!logs.length) {
+    weak.textContent = "Abhi tak is class code par kisi student ne doubt nahi pucha hai.";
+    box.innerHTML = "";
+    return;
+  }
+  const counts = {};
+  const students = new Set();
+  logs.forEach(l => {
+    students.add(l.name);
+    if(l.type === 'doubt') counts[l.chapter] = (counts[l.chapter] || 0) + 1;
+  });
+  const sortedCh = Object.entries(counts).sort((a,b) => b[1] - a[1]);
+  weak.innerHTML = `👥 Active Students: <b>${students.size}</b> (${Array.from(students).slice(0,5).join(', ')})<br>⚠️ Weakest Chapter: <b>${sortedCh[0] ? sortedCh[0][0] + ' (' + sortedCh[0][1] + ' doubts)' : 'None yet'}</b>`;
+  box.innerHTML = logs.map(l => `<div style="padding:8px;border-bottom:1px solid #e2e8f0;"><b>${l.name}</b> <span style="color:#64748b;font-size:11px;">(${l.time})</span><br><span style="color:#0f766e;font-size:12px;">📘 ${l.chapter}</span>: ${l.q}</div>`).join('');
+}
+
+let lastQuizRaw = "";
+async function generateQuizPaper() {
+  const code = (tClassCode.value || currentCode || 'CLASS10').trim().toUpperCase();
+  const list = allClasses[code] || [];
+  const idx = document.getElementById('quizChapSelect')?.value;
+  const ch = list[idx];
+  if(!ch) { alert("Pehle is class mein koi chapter upload karein!"); return; }
+  const key = (apiKey.value || localStorage.getItem('or_key') || '').trim();
+  if(!key) { alert("Pehle OpenRouter API Key daalein!"); return; }
+  const out = document.getElementById('quizOutput');
+  const btn = document.getElementById('genQuizBtn');
+  out.style.display = "block";
+  out.innerHTML = "⏳ AI aapke notes se Test Paper bana raha hai...";
+  btn.disabled = true;
+  try {
+    const model = document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free';
+    const res = await fetch("https://openrouter.ai", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + key,
+        "Content-Type": "application/json",
+        "HTTP-Referer": window.location.origin || "https://classai.app",
+        "X-Title": "ClassAI Quiz Generator"
+      },
+      body: JSON.stringify({
+        model: model,
+        messages: [
+          { role: "system", content: "Create a neat test paper strictly from the provided Teacher Notes in the same language as the notes. Include: Part A: 5 Multiple Choice Questions (MCQs) with 4 options (A,B,C,D) and Answer Key at the end. Part B: 3 Most Important Short Questions with crisp answers." },
+          { role: "user", content: "Chapter: " + ch.title + "\nNotes:\n" + (ch.text || "").slice(0, 14000) }
+        ]
+      })
+    });
+    const d = await res.json();
+    const txt = d.choices?.[0]?.message?.content;
+    if(txt) {
+      lastQuizRaw = txt;
+      out.innerHTML = typeof formatMD === "function" ? formatMD(txt) : txt.replace(/\n/g, "<br>");
+      document.getElementById('copyQuizBtn').style.display = "block";
+    } else {
+      out.textContent = "Error: " + (d.error?.message || "Test generate nahi ho paya");
+    }
+  } catch(e) { out.textContent = "Network error: " + e.message; }
+  btn.disabled = false;
+}
+
+function copyQuizText() {
+  if(!lastQuizRaw) return;
+  navigator.clipboard.writeText(lastQuizRaw);
+  alert("✅ Pura Test Paper copy ho gaya! Ab aap WhatsApp par paste karke bhej sakte hain.");
+}
+
+if(document.getElementById('stuName') && localStorage.getItem('stu_name')) document.getElementById('stuName').value = localStorage.getItem('stu_name');
+fetchCloud().then(() => { syncQuizChapters(); loadTeacherReport(); });
 </script>
 </body>
 </html>
