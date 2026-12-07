@@ -211,6 +211,9 @@ saveNotes.onclick = async () => {
     return;
   }
   allClasses.__owners[code] = teacherId;
+  if(!allClasses.__config) allClasses.__config = {};
+  const chosenModel = document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free';
+  allClasses.__config[code] = { k: btoa(apiKey.value.trim()), m: chosenModel };
   if(!allClasses[code]) allClasses[code] = [];
   allClasses[code].push({ id: Date.now(), title, text });
   cName.value = ''; notesText.value = ''; pdfFile.value = '';
@@ -220,7 +223,11 @@ saveNotes.onclick = async () => {
 };
 
 askBtn.onclick = async () => {
-  const q = qInput.value.trim(); const key = localStorage.getItem('or_key');
+  const q = qInput.value.trim();
+  const cfg = (allClasses.__config || {})[currentCode] || {};
+  let sharedKey = '';
+  try { if(cfg.k) sharedKey = atob(cfg.k); } catch(e){}
+  const key = localStorage.getItem('or_key') || sharedKey;
   const list = allClasses[currentCode] || []; const ch = list[chapterSelect.value || 0];
   if(!q || !ch){ alert('Pehle sahi Class Code Join karein aur Chapter chunein!'); return; }
   if(!key){ alert('Pehle Teacher tab mein API Key daalein!'); showTab('t'); return; }
@@ -235,7 +242,7 @@ askBtn.onclick = async () => {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: (document.getElementById('aiModel')?.value || localStorage.getItem('saved_ai_model') || 'nvidia/nemotron-3-nano-30b-a3b:free'),
+        model: ((allClasses.__config || {})[currentCode]?.m || document.getElementById('aiModel')?.value || localStorage.getItem('saved_ai_model') || 'nvidia/nemotron-3-nano-30b-a3b:free'),
         messages: [
           { role: 'system', content: 'STRICT RULES: 1) Answer ONLY using facts explicitly present in the provided Teacher Notes. Do NOT use outside knowledge. If not found in the notes, politely say in the user language that this information is not in the Teacher Notes. 2) LANGUAGE RULE: Detect the exact language/script of the Student Question (English, Hindi Devanagari, Hinglish, Tamil, Telugu, Bengali, Marathi, etc.) and reply STRICTLY in that exact same language and script in a very simple way.' },
           { role: 'user', content: 'Chapter: ' + ch.title + '\nTeacher Notes:\n' + ch.text + '\n\nStudent Question: ' + q }
