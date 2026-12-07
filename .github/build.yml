@@ -1,0 +1,70 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Make APK
+        run: |
+          mkdir -p app/src/main/java/com/mandeepsir/classai
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://android.com" package="com.mandeepsir.classai" android:versionCode="1" android:versionName="1.0">
+              <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
+              <uses-permission android:name="android.permission.INTERNET" />
+              <application android:label="ClassAI Live Group" android:usesCleartextTraffic="true">
+                  <activity android:name=".MainActivity" android:exported="true" android:theme="@android:style/Theme.NoTitleBar">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          cat << 'EOF' > app/src/main/java/com/mandeepsir/classai/MainActivity.java
+          package com.mandeepsir.classai;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          public class MainActivity extends Activity {
+              private WebView webView;
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  webView = new WebView(this);
+                  WebSettings s = webView.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  webView.setWebViewClient(new WebViewClient());
+                  webView.loadUrl("https://github.io");
+                  setContentView(webView);
+              }
+              @Override
+              public void onBackPressed() {
+                  if (webView.canGoBack()) webView.goBack();
+                  else super.onBackPressed();
+              }
+          }
+          EOF
+          AJAR=$(find $ANDROID_HOME/platforms -name "android.jar" | head -n 1)
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | tail -n 1)
+          mkdir -p out/gen out/obj out/apk
+          $BT/aapt package -f -m -J out/gen -M app/src/main/AndroidManifest.xml -I $AJAR
+          javac -d out/obj -classpath $AJAR -sourcepath app/src/main/java app/src/main/java/com/mandeepsir/classai/MainActivity.java
+          $BT/d8 --output out/apk out/obj/com/mandeepsir/classai/*.class
+          $BT/aapt package -f -M app/src/main/AndroidManifest.xml -I $AJAR -F out/unsigned.apk out/apk
+          keytool -genkeypair -validity 10000 -dname "CN=MandeepSir,O=ClassAI,C=IN" -keystore mykey.keystore -storepass 123456 -keypass 123456 -alias classai -keyalg RSA -keysize 2048
+          $BT/apksigner sign --ks mykey.keystore --ks-pass pass:123456 --out ClassAI.apk out/unsigned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClassAI-APK
+          path: ClassAI.apk
