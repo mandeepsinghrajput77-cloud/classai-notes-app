@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>ClassAI - Teacher & Student Notes App</title>
+<title>ClassAI - Chapter-Wise Notes & Doubt Solver</title>
 <style>
 *{box-sizing:border-box;font-family:system-ui,sans-serif;margin:0;padding:0}
 body{background:#f8fafc;color:#0f172a;padding-bottom:30px}
@@ -14,16 +14,18 @@ header h1{font-size:18px}
 .box{max-width:600px;margin:auto;padding:14px}
 .card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 2px 6px rgba(0,0,0,.06);margin-bottom:14px;border:1px solid #e2e8f0}
 label{display:block;font-size:13px;font-weight:700;margin-bottom:6px;color:#334155}
-input,textarea{width:100%;padding:11px;border-radius:10px;border:1px solid #cbd5e1;margin-bottom:12px;font-size:14px}
+input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px solid #cbd5e1;margin-bottom:12px;font-size:14px;background:#fff}
 .btn{width:100%;padding:12px;border:none;border-radius:10px;background:#0f766e;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
 .chat{max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
-.msg{padding:11px 14px;border-radius:12px;font-size:14px;line-height:1.5;white-space:pre-line}
+.msg{padding:11px 14px;border-radius:12px;font-size:14px;line-height:1.5}
 .u{background:#0f766e;color:#fff;align-self:flex-end;max-width:85%}
 .ai{background:#f1f5f9;color:#0f172a;align-self:flex-start;max-width:92%;border:1px solid #e2e8f0}
+.ch-item{display:flex;justify-content:space-between;align-items:center;padding:10px;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:8px;background:#f8fafc}
+.del-btn{background:#fee2e2;color:#dc2626;border:none;padding:6px 10px;border-radius:8px;font-weight:700;font-size:12px}
 </style>
 </head>
 <body>
-<header><h1>ClassAI Notes & Doubt Solver</h1><span style="font-size:12px">₹0 AI Class</span></header>
+<header><h1>ClassAI Notes & Doubt Solver</h1><span style="font-size:12px">Chapter-Wise AI</span></header>
 <div class="tabs">
   <button class="tab active" id="tStudent" onclick="showTab('s')">Student Doubt Chat</button>
   <button class="tab" id="tTeacher" onclick="showTab('t')">Teacher Upload Notes</button>
@@ -31,17 +33,15 @@ input,textarea{width:100%;padding:11px;border-radius:10px;border:1px solid #cbd5
 
 <div class="box" id="studentView">
   <div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-      <b id="classTitle" style="color:#0f766e">Class: General Science Notes</b>
-      <span style="font-size:11px;background:#ccfbf1;color:#115e59;padding:3px 8px;border-radius:99px">Notes Ready</span>
-    </div>
-    <p id="notePreview" style="font-size:13px;color:#475569;max-height:90px;overflow-y:auto"></p>
+    <label>Select Chapter / PDF Notes:</label>
+    <select id="chapterSelect" onchange="renderSelectedChapter()"></select>
+    <p id="notePreview" style="font-size:13px;color:#475569;max-height:80px;overflow-y:auto;background:#f8fafc;padding:8px;border-radius:8px"></p>
   </div>
   <div class="card">
     <div class="chat" id="chatBox">
-      <div class="msg ai">Namaste! Upar diye gaye Teacher Notes se koi bhi sawal poochein — main aapko sabse aasan bhasha mein samjhaunga.</div>
+      <div class="msg ai">Namaste! Upar se apna Chapter chunein aur uske notes se koi bhi sawal poochein.</div>
     </div>
-    <input id="qInput" placeholder="Apna sawal likhein (e.g., Isko aasan bhasha mein samjhao)...">
+    <input id="qInput" placeholder="Apna sawal likhein...">
     <button class="btn" id="askBtn">AI se Jawaab Poochein →</button>
   </div>
 </div>
@@ -50,13 +50,17 @@ input,textarea{width:100%;padding:11px;border-radius:10px;border:1px solid #cbd5
   <div class="card">
     <label>OpenRouter API Key (sk-or-v1-...)</label>
     <input id="apiKey" type="password" placeholder="sk-or-v1-...">
-    <label>Class / Subject Title</label>
-    <input id="cName" value="Class 10 Science - Chapter 1">
+    <label>New Chapter / PDF Title</label>
+    <input id="cName" placeholder="e.g., Chapter 2 - Acids, Bases & Salts">
     <label>Upload Notes PDF (Auto Text Extract)</label>
     <input id="pdfFile" type="file" accept=".pdf">
-    <label>Ya Seedhe Notes Paste Karein</label>
-    <textarea id="notesText" rows="6">Photosynthesis is the process by which green plants use sunlight, water, and carbon dioxide to create oxygen and energy in the form of glucose.</textarea>
-    <button class="btn" id="saveNotes">Save Notes for Students</button>
+    <label>Notes Content (Har PDF ke liye naya chapter banega)</label>
+    <textarea id="notesText" rows="5" placeholder="PDF upload karein ya yahan notes paste karein..."></textarea>
+    <button class="btn" id="saveNotes">+ Add as New Chapter</button>
+  </div>
+  <div class="card">
+    <label>Saved Chapters List:</label>
+    <div id="savedList"></div>
   </div>
 </div>
 
@@ -80,15 +84,40 @@ s.src = cdnBase + 'pdf.min.js';
 s.onload = () => { if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = cdnBase + 'pdf.worker.min.js'; };
 document.head.appendChild(s);
 
+let chapters = JSON.parse(localStorage.getItem('cls_chapters') || 'null') || [
+  { id: 1, title: "Chapter 1 - Photosynthesis (Sample)", text: "Photosynthesis is the process by which green plants use sunlight, water, and carbon dioxide to create oxygen and energy in the form of glucose." }
+];
 apiKey.value = localStorage.getItem('or_key') || '';
-cName.value = localStorage.getItem('cls_title') || 'Class 10 Science - Chapter 1';
-notesText.value = localStorage.getItem('cls_notes') || notesText.value;
-classTitle.textContent = 'Class: ' + cName.value;
-notePreview.textContent = notesText.value;
+
+function syncUI(){
+  localStorage.setItem('cls_chapters', JSON.stringify(chapters));
+  chapterSelect.innerHTML = '';
+  savedList.innerHTML = '';
+  chapters.forEach((ch, idx) => {
+    const opt = document.createElement('option');
+    opt.value = idx; opt.textContent = ch.title;
+    chapterSelect.appendChild(opt);
+
+    const row = document.createElement('div'); row.className = 'ch-item';
+    row.innerHTML = `<span style="font-size:13px;font-weight:600">${ch.title}</span><button class="del-btn" onclick="delChapter(${idx})">Delete</button>`;
+    savedList.appendChild(row);
+  });
+  renderSelectedChapter();
+}
+
+function renderSelectedChapter(){
+  const ch = chapters[chapterSelect.value || 0];
+  notePreview.textContent = ch ? ch.text : 'Koi notes nahi hain. Teacher tab se add karein.';
+}
+
+function delChapter(idx){
+  if(chapters.length <= 1){ alert('Kam se kam 1 chapter hona zaroori hai.'); return; }
+  chapters.splice(idx, 1); syncUI();
+}
 
 pdfFile.onchange = async (e) => {
   const file = e.target.files[0]; if(!file) return;
-  if(!window.pdfjsLib){ alert('PDF reader load ho raha hai, 2 second baad dobara chunein.'); return; }
+  if(!cName.value.trim()) cName.value = file.name.replace(/\.pdf$/i, '');
   const buf = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({data:buf}).promise;
   let full = '';
@@ -98,23 +127,25 @@ pdfFile.onchange = async (e) => {
     full += txt.items.map(x=>x.str).join(' ') + '\n';
   }
   notesText.value = full.trim();
-  alert('PDF se text nikal liya gaya hai! Ab Save Notes button dabayein.');
+  alert('PDF text extract ho gaya! Ab "+ Add as New Chapter" par tap karein.');
 };
 
 saveNotes.onclick = () => {
-  localStorage.setItem('or_key', apiKey.value.trim());
-  localStorage.setItem('cls_title', cName.value.trim());
-  localStorage.setItem('cls_notes', notesText.value.trim());
-  classTitle.textContent = 'Class: ' + cName.value.trim();
-  notePreview.textContent = notesText.value.trim();
-  alert('Notes Save ho gaye!');
+  if(apiKey.value.trim()) localStorage.setItem('or_key', apiKey.value.trim());
+  const title = cName.value.trim(); const text = notesText.value.trim();
+  if(!title || !text){ alert('Chapter ka naam aur notes dono bharein!'); return; }
+  chapters.push({ id: Date.now(), title, text });
+  cName.value = ''; notesText.value = ''; pdfFile.value = '';
+  syncUI();
+  alert('Naya Chapter alag se save ho gaya!');
   showTab('s');
 };
 
 askBtn.onclick = async () => {
   const q = qInput.value.trim(); const key = localStorage.getItem('or_key');
-  if(!q) return;
-  if(!key){ alert('Pehle Teacher Upload Notes mein apni OpenRouter API Key daalein!'); showTab('t'); return; }
+  const ch = chapters[chapterSelect.value || 0];
+  if(!q || !ch) return;
+  if(!key){ alert('Pehle Teacher tab mein API Key daalein!'); showTab('t'); return; }
   chatBox.innerHTML += `<div class="msg u">${q}</div>`;
   qInput.value = '';
   const wid = 'w' + Date.now();
@@ -128,8 +159,8 @@ askBtn.onclick = async () => {
       body: JSON.stringify({
         model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
         messages: [
-          { role: 'system', content: 'STRICT RULES: 1) Answer ONLY using facts explicitly present in the provided Teacher Notes. Do NOT use outside knowledge. If not found in the notes, politely say in the user language that this information is not in the Teacher Notes. 2) LANGUAGE RULE: Detect the exact language/script of the Student Question (English, Hindi Devanagari, Hinglish, Tamil, Telugu, Bengali, Marathi, etc.) and reply STRICTLY in that exact same language and script in a very simple, easy-to-understand way.' },
-          { role: 'user', content: `Teacher Notes:\n${localStorage.getItem('cls_notes')}\n\nStudent Question: ${q}` }
+          { role: 'system', content: 'STRICT RULES: 1) Answer ONLY using facts explicitly present in the provided Teacher Notes. Do NOT use outside knowledge. If not found in the notes, politely say in the user language that this information is not in the Teacher Notes. 2) LANGUAGE RULE: Detect the exact language/script of the Student Question (English, Hindi Devanagari, Hinglish, Tamil, Telugu, Bengali, Marathi, etc.) and reply STRICTLY in that exact same language and script in a very simple way.' },
+          { role: 'user', content: `Chapter: ${ch.title}\nTeacher Notes:\n${ch.text}\n\nStudent Question: ${q}` }
         ]
       })
     });
@@ -140,6 +171,7 @@ askBtn.onclick = async () => {
   }
   chatBox.scrollTop = chatBox.scrollHeight;
 };
+syncUI();
 </script>
 </body>
 </html>
