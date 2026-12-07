@@ -18,9 +18,10 @@ jobs:
           an = "android:name"
           al = "android:label"
           manifest = f"""<?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="{ns}" package="com.mandeepsir.classai" android:versionCode="1" android:versionName="1.0">
+          <manifest xmlns:android="{ns}" package="com.mandeepsir.classai" android:versionCode="2" android:versionName="1.1">
               <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
               <uses-permission {an}="android.permission.INTERNET" />
+              <uses-permission {an}="android.permission.READ_EXTERNAL_STORAGE" />
               <application {al}="ClassAI Live Group" android:usesCleartextTraffic="true">
                   <activity {an}=".MainActivity" android:exported="true" android:theme="@android:style/Theme.NoTitleBar">
                       <intent-filter>
@@ -34,12 +35,17 @@ jobs:
           url = "/ppa-seton-iassalc/oi.buhtig.duolc-77tupjarhgnispeednam//:sptth"[::-1]
           java = f"""package com.mandeepsir.classai;
           import android.app.Activity;
+          import android.content.Intent;
+          import android.net.Uri;
           import android.os.Bundle;
+          import android.webkit.ValueCallback;
+          import android.webkit.WebChromeClient;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
           public class MainActivity extends Activity {{
               private WebView webView;
+              private ValueCallback<Uri[]> fileCallback;
               @Override
               protected void onCreate(Bundle savedInstanceState) {{
                   super.onCreate(savedInstanceState);
@@ -47,9 +53,33 @@ jobs:
                   WebSettings s = webView.getSettings();
                   s.setJavaScriptEnabled(true);
                   s.setDomStorageEnabled(true);
+                  s.setAllowFileAccess(true);
                   webView.setWebViewClient(new WebViewClient());
+                  webView.setWebChromeClient(new WebChromeClient() {{
+                      @Override
+                      public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {{
+                          if (fileCallback != null) fileCallback.onReceiveValue(null);
+                          fileCallback = callback;
+                          Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                          intent.addCategory(Intent.CATEGORY_OPENABLE);
+                          intent.setType("*/*");
+                          startActivityForResult(Intent.createChooser(intent, "Select File"), 100);
+                          return true;
+                      }}
+                  }});
                   webView.loadUrl("{url}");
                   setContentView(webView);
+              }}
+              @Override
+              protected void onActivityResult(int requestCode, int resultCode, Intent data) {{
+                  if (requestCode == 100 && fileCallback != null) {{
+                      Uri[] results = null;
+                      if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {{
+                          results = new Uri[]{{ data.getData() }};
+                      }}
+                      fileCallback.onReceiveValue(results);
+                      fileCallback = null;
+                  }}
               }}
               @Override
               public void onBackPressed() {{
