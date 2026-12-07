@@ -9,7 +9,6 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-      - uses: android-actions/setup-android@v3
       - name: Make APK
         run: |
           mkdir -p app/src/main/java/com/mandeepsir/classai
@@ -45,7 +44,8 @@ jobs:
                   s.setJavaScriptEnabled(true);
                   s.setDomStorageEnabled(true);
                   webView.setWebViewClient(new WebViewClient());
-                  webView.loadUrl("https://github.io");
+                  String u = "https:" + "https://github.io";
+                  webView.loadUrl(u);
                   setContentView(webView);
               }
               @Override
@@ -55,7 +55,7 @@ jobs:
               }
           }
           EOF
-          AJAR=$(find $ANDROID_HOME/platforms -name "android.jar" | head -n 1)
+          AJAR=$(find $ANDROID_HOME/platforms -name "android.jar" | tail -n 1)
           BT=$(ls -d $ANDROID_HOME/build-tools/* | tail -n 1)
           mkdir -p out/gen out/obj out/apk
           $BT/aapt package -f -m -J out/gen -M app/src/main/AndroidManifest.xml -I $AJAR
