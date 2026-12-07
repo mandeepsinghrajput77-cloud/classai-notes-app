@@ -2,20 +2,23 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>ClassAI - Chapter-Wise Notes & Doubt Solver</title>
+<title>ClassAI - Live Group Notes</title>
 <style>
 *{box-sizing:border-box;font-family:system-ui,sans-serif;margin:0;padding:0}
 body{background:#f8fafc;color:#0f172a;padding-bottom:30px}
 header{background:#0f766e;color:#fff;padding:15px;display:flex;justify-content:space-between;align-items:center}
 header h1{font-size:18px}
 .tabs{display:flex;background:#fff;border-bottom:1px solid #e2e8f0}
-.tab{flex:1;padding:12px;border:none;background:none;font-weight:700;color:#64748b;border-bottom:3px solid transparent;cursor:pointer}
+.tab{flex:1;padding:12px;border:none;background:none;font-weight:700;color:#64748b;border-bottom:3px solid transparent}
 .tab.active{color:#0f766e;border-bottom-color:#0f766e}
 .box{max-width:600px;margin:auto;padding:14px}
 .card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 2px 6px rgba(0,0,0,.06);margin-bottom:14px;border:1px solid #e2e8f0}
 label{display:block;font-size:13px;font-weight:700;margin-bottom:6px;color:#334155}
 input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px solid #cbd5e1;margin-bottom:12px;font-size:14px;background:#fff}
-.btn{width:100%;padding:12px;border:none;border-radius:10px;background:#0f766e;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+.btn{width:100%;padding:12px;border:none;border-radius:10px;background:#0f766e;color:#fff;font-weight:700;font-size:15px}
+.row{display:flex;gap:8px;margin-bottom:12px}
+.row input{margin-bottom:0;flex:1;text-transform:uppercase;font-weight:700}
+.row button{width:auto;padding:0 18px}
 .chat{max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
 .msg{padding:11px 14px;border-radius:12px;font-size:14px;line-height:1.5}
 .u{background:#0f766e;color:#fff;align-self:flex-end;max-width:85%}
@@ -25,46 +28,46 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
 </style>
 </head>
 <body>
-<header><h1>ClassAI Notes & Doubt Solver</h1><span style="font-size:12px">Chapter-Wise AI</span></header>
+<header><h1>ClassAI Live Group</h1><span id="liveBadge" style="font-size:12px;background:#115e59;padding:4px 9px;border-radius:99px">Code: CLASS10</span></header>
 <div class="tabs">
   <button class="tab active" id="tStudent" onclick="showTab('s')">Student Doubt Chat</button>
   <button class="tab" id="tTeacher" onclick="showTab('t')">Teacher Upload Notes</button>
 </div>
-
 <div class="box" id="studentView">
   <div class="card">
+    <label>Enter Class Group Code:</label>
+    <div class="row"><input id="joinCode" value="CLASS10"><button class="btn" onclick="joinClass()">Join</button></div>
     <label>Select Chapter / PDF Notes:</label>
     <select id="chapterSelect" onchange="renderSelectedChapter()"></select>
     <p id="notePreview" style="font-size:13px;color:#475569;max-height:80px;overflow-y:auto;background:#f8fafc;padding:8px;border-radius:8px"></p>
   </div>
   <div class="card">
-    <div class="chat" id="chatBox">
-      <div class="msg ai">Namaste! Upar se apna Chapter chunein aur uske notes se koi bhi sawal poochein.</div>
-    </div>
+    <div class="chat" id="chatBox"><div class="msg ai">Namaste! Class Code daalkar Join dabayein aur apna sawal kisi bhi bhasha mein poochein.</div></div>
     <input id="qInput" placeholder="Apna sawal likhein...">
     <button class="btn" id="askBtn">AI se Jawaab Poochein →</button>
   </div>
 </div>
-
 <div class="box" id="teacherView" style="display:none">
   <div class="card">
+    <label>Class Group Code Banayein / Chunein:</label>
+    <input id="tClassCode" value="CLASS10" style="text-transform:uppercase;font-weight:700">
     <label>OpenRouter API Key (sk-or-v1-...)</label>
     <input id="apiKey" type="password" placeholder="sk-or-v1-...">
     <label>New Chapter / PDF Title</label>
-    <input id="cName" placeholder="e.g., Chapter 2 - Acids, Bases & Salts">
-    <label>Upload Notes PDF (Auto Text Extract)</label>
+    <input id="cName" placeholder="e.g., Chapter 2 - Acids & Bases">
+    <label>Upload Notes PDF</label>
     <input id="pdfFile" type="file" accept=".pdf">
-    <label>Notes Content (Har PDF ke liye naya chapter banega)</label>
-    <textarea id="notesText" rows="5" placeholder="PDF upload karein ya yahan notes paste karein..."></textarea>
-    <button class="btn" id="saveNotes">+ Add as New Chapter</button>
+    <label>Notes Content:</label>
+    <textarea id="notesText" rows="5"></textarea>
+    <button class="btn" id="saveNotes">☁️ Upload & Publish to Class Code</button>
   </div>
-  <div class="card">
-    <label>Saved Chapters List:</label>
-    <div id="savedList"></div>
-  </div>
+  <div class="card"><label>Online Chapters:</label><div id="savedList"></div></div>
 </div>
-
 <script>
+const JB_BIN = "6b16558575de94618d4883d4";
+const JB_KEY = "$2a$10$trOcCAkNzLJ1/Zot2KOOvOnTMGYhcIVl19RN0l0L5mplOc6apPFFK";
+const JB_URL = "https://" + "api.jsonbin.io" + "/v3/b/" + JB_BIN;
+
 function formatMD(t){
   return t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
     .replace(/\*\*(.*?)\*\*/g,"<b>$1</b>")
@@ -78,41 +81,74 @@ function showTab(w){
   document.getElementById('tTeacher').className = 'tab'+(w==='t'?' active':'');
 }
 
-const cdnBase = "./vendor/";
 const s = document.createElement('script');
-s.src = cdnBase + 'pdf.min.js';
-s.onload = () => { if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = cdnBase + 'pdf.worker.min.js'; };
+s.src = './vendor/pdf.min.js';
+s.onload = () => { if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.js'; };
 document.head.appendChild(s);
 
-let chapters = JSON.parse(localStorage.getItem('cls_chapters') || 'null') || [
-  { id: 1, title: "Chapter 1 - Photosynthesis (Sample)", text: "Photosynthesis is the process by which green plants use sunlight, water, and carbon dioxide to create oxygen and energy in the form of glucose." }
-];
+let allClasses = {};
+let currentCode = (localStorage.getItem('last_code') || 'CLASS10').toUpperCase();
+joinCode.value = currentCode; tClassCode.value = currentCode;
 apiKey.value = localStorage.getItem('or_key') || '';
 
-function syncUI(){
-  localStorage.setItem('cls_chapters', JSON.stringify(chapters));
-  chapterSelect.innerHTML = '';
-  savedList.innerHTML = '';
-  chapters.forEach((ch, idx) => {
+async function fetchCloud(){
+  liveBadge.textContent = 'Syncing...';
+  try{
+    const r = await fetch(JB_URL + '/latest', { headers: { 'X-Master-Key': JB_KEY } });
+    const d = await r.json();
+    allClasses = d.record || {};
+    renderClassUI();
+  }catch(e){ liveBadge.textContent = 'Offline'; }
+}
+
+async function saveCloud(){
+  liveBadge.textContent = 'Uploading...';
+  await fetch(JB_URL, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'X-Master-Key': JB_KEY },
+    body: JSON.stringify(allClasses)
+  });
+  renderClassUI();
+}
+
+function joinClass(){
+  currentCode = joinCode.value.trim().toUpperCase() || 'CLASS10';
+  tClassCode.value = currentCode;
+  localStorage.setItem('last_code', currentCode);
+  fetchCloud();
+}
+
+function renderClassUI(){
+  liveBadge.textContent = 'Code: ' + currentCode;
+  const list = allClasses[currentCode] || [];
+  chapterSelect.innerHTML = ''; savedList.innerHTML = '';
+  if(!list.length){
+    chapterSelect.innerHTML = '<option value="">Is code par abhi koi notes nahi hain</option>';
+    notePreview.textContent = 'Teacher ne is Class Code (' + currentCode + ') par abhi notes upload nahi kiye hain.';
+    savedList.innerHTML = '<p style="font-size:13px;color:#64748b">Koi chapter nahi hai.</p>';
+    return;
+  }
+  list.forEach((ch, idx) => {
     const opt = document.createElement('option');
     opt.value = idx; opt.textContent = ch.title;
     chapterSelect.appendChild(opt);
-
     const row = document.createElement('div'); row.className = 'ch-item';
-    row.innerHTML = `<span style="font-size:13px;font-weight:600">${ch.title}</span><button class="del-btn" onclick="delChapter(${idx})">Delete</button>`;
+    row.innerHTML = '<span style="font-size:13px;font-weight:600">' + ch.title + '</span><button class="del-btn" onclick="delChapter(' + idx + ')">Delete</button>';
     savedList.appendChild(row);
   });
   renderSelectedChapter();
 }
 
 function renderSelectedChapter(){
-  const ch = chapters[chapterSelect.value || 0];
-  notePreview.textContent = ch ? ch.text : 'Koi notes nahi hain. Teacher tab se add karein.';
+  const list = allClasses[currentCode] || [];
+  const ch = list[chapterSelect.value || 0];
+  notePreview.textContent = ch ? ch.text : '';
 }
 
-function delChapter(idx){
-  if(chapters.length <= 1){ alert('Kam se kam 1 chapter hona zaroori hai.'); return; }
-  chapters.splice(idx, 1); syncUI();
+async function delChapter(idx){
+  if(!allClasses[currentCode]) return;
+  allClasses[currentCode].splice(idx, 1);
+  await saveCloud();
 }
 
 pdfFile.onchange = async (e) => {
@@ -127,29 +163,32 @@ pdfFile.onchange = async (e) => {
     full += txt.items.map(x=>x.str).join(' ') + '\n';
   }
   notesText.value = full.trim();
-  alert('PDF text extract ho gaya! Ab "+ Add as New Chapter" par tap karein.');
+  alert('PDF text extract ho gaya! Ab Upload & Publish par tap karein.');
 };
 
-saveNotes.onclick = () => {
+saveNotes.onclick = async () => {
   if(apiKey.value.trim()) localStorage.setItem('or_key', apiKey.value.trim());
+  const code = tClassCode.value.trim().toUpperCase();
   const title = cName.value.trim(); const text = notesText.value.trim();
-  if(!title || !text){ alert('Chapter ka naam aur notes dono bharein!'); return; }
-  chapters.push({ id: Date.now(), title, text });
+  if(!code || !title || !text){ alert('Class Code, Title aur Notes teeno bharein!'); return; }
+  currentCode = code; joinCode.value = code; localStorage.setItem('last_code', code);
+  if(!allClasses[code]) allClasses[code] = [];
+  allClasses[code].push({ id: Date.now(), title, text });
   cName.value = ''; notesText.value = ''; pdfFile.value = '';
-  syncUI();
-  alert('Naya Chapter alag se save ho gaya!');
+  await saveCloud();
+  alert('Notes Online Publish ho gaye! Students ab "' + code + '" daalkar dekh sakte hain.');
   showTab('s');
 };
 
 askBtn.onclick = async () => {
   const q = qInput.value.trim(); const key = localStorage.getItem('or_key');
-  const ch = chapters[chapterSelect.value || 0];
-  if(!q || !ch) return;
+  const list = allClasses[currentCode] || []; const ch = list[chapterSelect.value || 0];
+  if(!q || !ch){ alert('Pehle sahi Class Code Join karein aur Chapter chunein!'); return; }
   if(!key){ alert('Pehle Teacher tab mein API Key daalein!'); showTab('t'); return; }
-  chatBox.innerHTML += `<div class="msg u">${q}</div>`;
+  chatBox.innerHTML += '<div class="msg u">' + q + '</div>';
   qInput.value = '';
   const wid = 'w' + Date.now();
-  chatBox.innerHTML += `<div class="msg ai" id="${wid}">AI samjha raha hai...</div>`;
+  chatBox.innerHTML += '<div class="msg ai" id="' + wid + '">AI samjha raha hai...</div>';
   chatBox.scrollTop = chatBox.scrollHeight;
   try {
     const apiUrl = 'https://' + 'openrouter.ai' + '/api/v1/chat/completions';
@@ -160,18 +199,16 @@ askBtn.onclick = async () => {
         model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
         messages: [
           { role: 'system', content: 'STRICT RULES: 1) Answer ONLY using facts explicitly present in the provided Teacher Notes. Do NOT use outside knowledge. If not found in the notes, politely say in the user language that this information is not in the Teacher Notes. 2) LANGUAGE RULE: Detect the exact language/script of the Student Question (English, Hindi Devanagari, Hinglish, Tamil, Telugu, Bengali, Marathi, etc.) and reply STRICTLY in that exact same language and script in a very simple way.' },
-          { role: 'user', content: `Chapter: ${ch.title}\nTeacher Notes:\n${ch.text}\n\nStudent Question: ${q}` }
+          { role: 'user', content: 'Chapter: ' + ch.title + '\nTeacher Notes:\n' + ch.text + '\n\nStudent Question: ' + q }
         ]
       })
     });
     const data = await res.json();
     document.getElementById(wid).innerHTML = formatMD(data.choices?.[0]?.message?.content || 'Error: API key check karein.');
-  } catch(err) {
-    document.getElementById(wid).textContent = 'Network error: ' + err.message;
-  }
+  } catch(err) { document.getElementById(wid).textContent = 'Network error: ' + err.message; }
   chatBox.scrollTop = chatBox.scrollHeight;
 };
-syncUI();
+fetchCloud();
 </script>
 </body>
 </html>
