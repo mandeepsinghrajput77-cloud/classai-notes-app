@@ -49,6 +49,11 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
 .preview-area{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;max-height:200px;overflow-y:auto;font-size:13px;white-space:pre-wrap}
 .progress-bar{height:6px;background:#e2e8f0;border-radius:3px;overflow:hidden;margin:8px 0}
 .progress-fill{height:100%;background:#0f766e;transition:width .3s}
+.inline-status{padding:8px 12px;border-radius:8px;font-size:13px;font-weight:600;margin:8px 0;display:none}
+.inline-status.success{background:#dcfce7;color:#166534;display:block}
+.inline-status.error{background:#fee2e2;color:#991b1b;display:block}
+.inline-status.info{background:#dbeafe;color:#1e40af;display:block}
+.inline-status.warning{background:#fef3c7;color:#92400e;display:block}
 </style>
 </head>
 <body>
@@ -108,6 +113,7 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
     <label>Notes Content:</label>
     <textarea id="notesText" rows="5"></textarea>
     <button class="btn" id="saveNotes">☁️ Upload & Publish to Class Code</button>
+    <div id="uploadStatus" class="inline-status"></div>
   </div>
 
   <!-- MCQ Quiz Generator -->
@@ -149,7 +155,11 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
   <div class="card"><label>Online Chapters:</label><div id="savedList"></div></div>
 </div>
 
-<script>
+<script type="module">
+// Supabase configuration
+const SUPABASE_URL = 'https://twmuuwdppsktwjvoocaf.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_lvpVzRXCN16WT2_1YAfwoA_YSJFIVSh2';
+
 // PDF.js setup (supports up to 50MB)
 const s = document.createElement('script');
 s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs';
@@ -159,24 +169,81 @@ s.onload = () => {
 };
 document.head.appendChild(s);
 
-// Cloud storage (JSONBin.io)
-const JB_BIN = "6b16558575de94618d4883d4";
-const JB_KEY = "$2a$10$trOcCAkNzLJ1/Zot2KOOvOnTMGYhcIVl19RN0l0L5mplOc6apPFFK";
-const JB_URL = "https://" + "api.jsonbin.io" + "/v3/b/" + JB_BIN;
-
 // OpenRouter OAuth PKCE Configuration (no client_id needed)
 const OR_AUTH_URL = "https://openrouter.ai/auth";
 const OR_TOKEN_URL = "https://openrouter.ai/api/v1/auth/token";
 
+// Initialize Supabase client
+let supabase = null;
+async function initSupabase() {
+  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+  supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+  return supabase;
+}
+
+// State variables
 let allClasses = {};
 let teacherId = localStorage.getItem('teacher_uid');
 if(!teacherId){ teacherId = 'T_' + Math.random().toString(36).substr(2,9); localStorage.setItem('teacher_uid', teacherId); }
 let currentCode = (localStorage.getItem('last_code') || '').toUpperCase();
 let currentQuiz = null;
+let supabaseReady = false;
 
-joinCode.value = currentCode; tClassCode.value = currentCode;
+// DOM elements
+const liveBadge = document.getElementById('liveBadge');
+const joinCode = document.getElementById('joinCode');
+const tClassCode = document.getElementById('tClassCode');
+const chapterSelect = document.getElementById('chapterSelect');
+const notePreview = document.getElementById('notePreview');
+const apiKey = document.getElementById('apiKey');
+const notesText = document.getElementById('notesText');
+const cName = document.getElementById('cName');
+const pdfFile = document.getElementById('pdfFile');
+const pdfProgress = document.getElementById('pdfProgress');
+const pdfProgressFill = document.getElementById('pdfProgressFill');
+const pdfStatus = document.getElementById('pdfStatus');
+const saveNotes = document.getElementById('saveNotes');
+const uploadStatus = document.getElementById('uploadStatus');
+const chatBox = document.getElementById('chatBox');
+const qInput = document.getElementById('qInput');
+const askBtn = document.getElementById('askBtn');
+const codeStatus = document.getElementById('codeStatus');
+const keyStatus = document.getElementById('keyStatus');
+const settingsStatus = document.getElementById('settingsStatus');
+const oauthBtn = document.getElementById('oauthBtn');
+const savedList = document.getElementById('savedList');
+const studentView = document.getElementById('studentView');
+const teacherView = document.getElementById('teacherView');
+const tStudent = document.getElementById('tStudent');
+const tTeacher = document.getElementById('tTeacher');
+
+// Initialize on load
+joinCode.value = currentCode;
+tClassCode.value = currentCode;
 apiKey.value = localStorage.getItem('or_key') || '';
 if(document.getElementById('aiModel') && localStorage.getItem('saved_ai_model')) document.getElementById('aiModel').value = localStorage.getItem('saved_ai_model');
+
+// Initialize Supabase and load data
+async function initializeApp() {
+  try {
+    await initSupabase();
+    supabaseReady = true;
+    console.log('Supabase initialized');
+    
+    // Load saved class code and fetch chapters
+    if(currentCode) {
+      liveBadge.textContent = 'Loading...';
+      liveBadge.className = 'status-badge status-warning';
+      await fetchCloud();
+      showInlineStatus('uploadStatus', 'success', `✅ Auto-loaded Class Code: ${currentCode}`);
+    }
+  } catch(err) {
+    console.error('Supabase init error:', err);
+    liveBadge.textContent = 'Offline';
+    liveBadge.className = 'status-badge status-error';
+    showInlineStatus('uploadStatus', 'error', '❌ Failed to connect to Supabase: ' + err.message);
+  }
+}
 
 // Format markdown
 function formatMD(t){
@@ -186,12 +253,23 @@ function formatMD(t){
     .replace(/\n/g,"<br>");
 }
 
+// Show inline status message
+function showInlineStatus(elementId, type, message) {
+  const el = document.getElementById(elementId);
+  if(!el) return;
+  el.className = 'inline-status ' + type;
+  el.textContent = message;
+  if(type !== 'info') {
+    setTimeout(() => { el.className = 'inline-status'; el.textContent = ''; }, 5000);
+  }
+}
+
 // Tab switching
 function showTab(w){
-  document.getElementById('studentView').style.display = w==='s'?'block':'none';
-  document.getElementById('teacherView').style.display = w==='t'?'block':'none';
-  document.getElementById('tStudent').className = 'tab'+(w==='s'?' active':'');
-  document.getElementById('tTeacher').className = 'tab'+(w==='t'?' active':'');
+  studentView.style.display = w==='s'?'block':'none';
+  teacherView.style.display = w==='t'?'block':'none';
+  tStudent.className = 'tab'+(w==='s'?' active':'');
+  tTeacher.className = 'tab'+(w==='t'?' active':'');
   if(w==='t'){
     loadQuizChapters();
     loadReportClassCodes();
@@ -199,63 +277,146 @@ function showTab(w){
 }
 
 // Check group availability
-function checkGroupAvail(){
-  const st = document.getElementById('codeStatus');
-  if(!st) return;
+async function checkGroupAvail(){
+  if(!codeStatus) return;
   const c = tClassCode.value.trim().toUpperCase();
-  if(!c){ st.textContent = ''; return; }
-  const owners = allClasses.__owners || {};
-  if(owners[c] && owners[c] !== teacherId){
-    st.style.color = '#dc2626';
-    st.textContent = '❌ Not Available (Yeh group name pehle se liya ja chuka hai)';
-  } else if(owners[c] === teacherId){
-    st.style.color = '#16a34a';
-    st.textContent = '✅ Aapka Apna Group (Available)';
-  } else {
-    st.style.color = '#16a34a';
-    st.textContent = '✅ Available';
+  if(!c){ codeStatus.textContent = ''; return; }
+  
+  // Check if this class code exists in Supabase and who owns it
+  try {
+    const { data, error } = await supabase
+      .from('class_settings')
+      .select('teacher_id')
+      .eq('class_code', c)
+      .single();
+    
+    if(error && error.code !== 'PGRST116') { // PGRST116 = no rows found
+      throw error;
+    }
+    
+    if(data) {
+      if(data.teacher_id && data.teacher_id !== teacherId){
+        codeStatus.style.color = '#dc2626';
+        codeStatus.textContent = '❌ Not Available (Yeh group name pehle se liya ja chuka hai)';
+      } else if(data.teacher_id === teacherId){
+        codeStatus.style.color = '#16a34a';
+        codeStatus.textContent = '✅ Aapka Apna Group (Available)';
+      } else {
+        codeStatus.style.color = '#16a34a';
+        codeStatus.textContent = '✅ Available';
+      }
+    } else {
+      codeStatus.style.color = '#16a34a';
+      codeStatus.textContent = '✅ Available';
+    }
+  } catch(err) {
+    console.error('checkGroupAvail error:', err);
+    codeStatus.style.color = '#64748b';
+    codeStatus.textContent = 'Checking availability...';
   }
 }
 
-// Cloud fetch
+// Fetch all data from Supabase
 async function fetchCloud(){
+  if(!supabaseReady) return;
+  
   liveBadge.textContent = 'Syncing...';
   liveBadge.className = 'status-badge status-warning';
-  try{
-    const r = await fetch(JB_URL + '/latest', { headers: { 'X-Master-Key': JB_KEY } });
-    const d = await r.json();
-    allClasses = d.record || {};
+  
+  try {
+    // Fetch chapters for current code (if any)
+    if(currentCode) {
+      const { data: chapters, error: chError } = await supabase
+        .from('chapters')
+        .select('*')
+        .eq('class_code', currentCode)
+        .order('created_at', { ascending: true });
+      
+      if(chError) throw chError;
+      
+      allClasses[currentCode] = chapters || [];
+    }
+    
+    // Fetch class settings (API keys, models)
+    const { data: settings, error: setError } = await supabase
+      .from('class_settings')
+      .select('*');
+    
+    if(setError) throw setError;
+    
+    const config = {};
+    const owners = {};
+    const activity = {};
+    
+    (settings || []).forEach(s => {
+      config[s.class_code] = { k: s.api_key_encrypted, m: s.ai_model };
+      owners[s.class_code] = s.teacher_id;
+      activity[s.class_code] = { students: s.student_activity || {}, doubts: s.doubts_log || [] };
+    });
+    
+    allClasses.__config = config;
+    allClasses.__owners = owners;
+    allClasses.__activity = activity;
+    
     renderClassUI();
     checkGroupAvail();
-    // renderClassUI now handles liveBadge text and class based on config
-  }catch(e){
+  } catch(err) {
+    console.error('fetchCloud error:', err);
     liveBadge.textContent = 'Offline';
     liveBadge.className = 'status-badge status-error';
+    showInlineStatus('uploadStatus', 'error', '❌ Failed to load from Supabase: ' + err.message);
   }
 }
 
-// Cloud save
+// Save data to Supabase
 async function saveCloud(){
+  if(!supabaseReady) return;
+  
   liveBadge.textContent = 'Uploading...';
   liveBadge.className = 'status-badge status-warning';
-  await fetch(JB_URL, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'X-Master-Key': JB_KEY },
-    body: JSON.stringify(allClasses)
-  });
-  renderClassUI();
-  checkGroupAvail();
-  // renderClassUI now handles liveBadge text and class based on config
+  
+  try {
+    // Save class settings (API key, model, activity)
+    if(allClasses.__config) {
+      for(const [code, cfg] of Object.entries(allClasses.__config)) {
+        const owner = allClasses.__owners?.[code] || teacherId;
+        const activity = allClasses.__activity?.[code] || { students: {}, doubts: [] };
+        
+        const { error } = await supabase
+          .from('class_settings')
+          .upsert({
+            class_code: code,
+            teacher_id: owner,
+            api_key_encrypted: cfg.k || '',
+            ai_model: cfg.m || 'nvidia/nemotron-3-nano-30b-a3b:free',
+            student_activity: activity.students || {},
+            doubts_log: activity.doubts || [],
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'class_code' });
+        
+        if(error) throw error;
+      }
+    }
+    
+    renderClassUI();
+    checkGroupAvail();
+  } catch(err) {
+    console.error('saveCloud error:', err);
+    liveBadge.textContent = 'Error';
+    liveBadge.className = 'status-badge status-error';
+    showInlineStatus('uploadStatus', 'error', '❌ Failed to save to Supabase: ' + err.message);
+  }
 }
 
 // Join class
-function joinClass(){
+async function joinClass(){
   currentCode = joinCode.value.trim().toUpperCase();
-  if(!currentCode){ alert('Please enter a Class Code'); return; }
+  if(!currentCode){ showInlineStatus('uploadStatus', 'error', '❌ Please enter a Class Code'); return; }
   tClassCode.value = currentCode;
   localStorage.setItem('last_code', currentCode);
   if(document.getElementById('aiModel') && localStorage.getItem('saved_ai_model')) document.getElementById('aiModel').value = localStorage.getItem('saved_ai_model');
-  fetchCloud();
+  await fetchCloud();
+  showInlineStatus('uploadStatus', 'success', `✅ Joined Class Code: ${currentCode}`);
 }
 
 // Render class UI
@@ -293,10 +454,10 @@ function renderClassUI(){
   }
   list.forEach((ch, idx) => {
     const opt = document.createElement('option');
-    opt.value = idx; opt.textContent = ch.title;
+    opt.value = ch.id; opt.textContent = ch.title;
     chapterSelect.appendChild(opt);
     const row = document.createElement('div'); row.className = 'ch-item';
-    row.innerHTML = '<span style="font-size:13px;font-weight:600">' + ch.title + '</span><button class="del-btn" onclick="delChapter(' + idx + ')">Delete</button>';
+    row.innerHTML = '<span style="font-size:13px;font-weight:600">' + ch.title + '</span><button class="del-btn" onclick="delChapter(\'' + ch.id + '\')">Delete</button>';
     savedList.appendChild(row);
   });
   renderSelectedChapter();
@@ -305,31 +466,51 @@ function renderClassUI(){
 // Render selected chapter
 function renderSelectedChapter(){
   const list = allClasses[currentCode] || [];
-  const ch = list[chapterSelect.value || 0];
+  const selectedId = chapterSelect.value;
+  const ch = selectedId ? list.find(c => c.id == selectedId) : list[0];
   notePreview.textContent = ch ? ch.text : '';
 }
 
 // Delete chapter
-async function delChapter(idx){
-  if(!allClasses[currentCode]) return;
-  allClasses[currentCode].splice(idx, 1);
-  await saveCloud();
+async function delChapter(chapterId){
+  if(!supabaseReady) return;
+  
+  try {
+    const { error } = await supabase
+      .from('chapters')
+      .delete()
+      .eq('id', chapterId);
+    
+    if(error) throw error;
+    
+    // Also delete PDF from storage if exists
+    const chapter = allClasses[currentCode]?.find(c => c.id == chapterId);
+    if(chapter?.pdf_url) {
+      const fileName = chapter.pdf_url.split('/').pop();
+      if(fileName) {
+        await supabase.storage.from('PDF').remove([fileName]);
+      }
+    }
+    
+    await fetchCloud();
+    showInlineStatus('uploadStatus', 'success', '✅ Chapter deleted successfully');
+  } catch(err) {
+    console.error('delChapter error:', err);
+    showInlineStatus('uploadStatus', 'error', '❌ Failed to delete chapter: ' + err.message);
+  }
 }
 
 // PDF extraction (up to 50MB)
 pdfFile.onchange = async (e) => {
   const file = e.target.files[0]; if(!file) return;
   if(file.size > 50 * 1024 * 1024){
-    alert('PDF size must be under 50MB');
+    showInlineStatus('uploadStatus', 'error', '❌ PDF size must be under 50MB');
     pdfFile.value = '';
     return;
   }
   if(!cName.value.trim()) cName.value = file.name.replace(/\.pdf$/i, '');
 
-  const progressBar = document.getElementById('pdfProgress');
-  const progressFill = document.getElementById('pdfProgressFill');
-  const pdfStatus = document.getElementById('pdfStatus');
-  progressBar.style.display = 'block';
+  pdfProgress.style.display = 'block';
   pdfStatus.textContent = 'Reading PDF...';
 
   try{
@@ -340,7 +521,7 @@ pdfFile.onchange = async (e) => {
     const loadingTask = pdfjsLib.getDocument({data:buf});
     loadingTask.onProgress = (prog) => {
       const pct = Math.round((prog.loaded / prog.total) * 100);
-      progressFill.style.width = pct + '%';
+      pdfProgressFill.style.width = pct + '%';
       pdfStatus.textContent = 'Loading: ' + pct + '%';
     };
     const pdf = await loadingTask.promise;
@@ -353,95 +534,210 @@ pdfFile.onchange = async (e) => {
       const page = await pdf.getPage(i);
       const txt = await page.getTextContent();
       full += txt.items.map(x=>x.str).join(' ') + '\n\n';
-      progressFill.style.width = Math.round((i/maxPages)*100) + '%';
+      pdfProgressFill.style.width = Math.round((i/maxPages)*100) + '%';
       pdfStatus.textContent = 'Extracting page ' + i + ' of ' + maxPages + '...';
     }
     notesText.value = full.trim();
     pdfStatus.textContent = '✅ PDF text extracted successfully!';
-    progressFill.style.width = '100%';
-    setTimeout(() => { progressBar.style.display = 'none'; pdfStatus.textContent = ''; }, 2000);
+    pdfProgressFill.style.width = '100%';
+    setTimeout(() => { pdfProgress.style.display = 'none'; pdfStatus.textContent = ''; }, 2000);
   }catch(err){
     pdfStatus.textContent = '❌ Error: ' + err.message;
-    progressFill.style.background = '#ef4444';
-    setTimeout(() => { progressBar.style.display = 'none'; progressFill.style.background = '#0f766e'; pdfStatus.textContent = ''; }, 3000);
+    pdfProgressFill.style.background = '#ef4444';
+    setTimeout(() => { pdfProgress.style.display = 'none'; pdfProgressFill.style.background = '#0f766e'; pdfStatus.textContent = ''; }, 3000);
   }
 };
 
-// Save Class Settings (API Key + Model) to Cloud
+// Upload PDF to Supabase Storage
+async function uploadPDFToStorage(file, classCode) {
+  const fileName = `${classCode}_${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+  
+  const { data, error } = await supabase.storage
+    .from('PDF')
+    .upload(fileName, file, {
+      cacheControl: '3600',
+      upsert: false
+    });
+  
+  if(error) throw error;
+  
+  // Get public URL
+  const { data: urlData } = supabase.storage
+    .from('PDF')
+    .getPublicUrl(fileName);
+  
+  return urlData.publicUrl;
+}
+
+// Save Class Settings (API Key + Model) to Supabase
 async function saveClassSettings(){
   const code = tClassCode.value.trim().toUpperCase();
   const key = apiKey.value.trim();
   const model = document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free';
-  const statusEl = document.getElementById('settingsStatus');
   
-  if(!code){ statusEl.textContent = '❌ Enter a Class Code first'; statusEl.style.color = '#dc2626'; return; }
-  if(!key){ statusEl.textContent = '❌ Enter an API Key first (or use 1-Click OAuth)'; statusEl.style.color = '#dc2626'; return; }
+  if(!code){ showInlineStatus('settingsStatus', 'error', '❌ Enter a Class Code first'); return; }
+  if(!key){ showInlineStatus('settingsStatus', 'error', '❌ Enter an API Key first (or use 1-Click OAuth)'); return; }
   
-  statusEl.textContent = '💾 Saving...'; statusEl.style.color = '#3b82f6';
+  showInlineStatus('settingsStatus', 'info', '💾 Saving...');
   
-  await fetchCloud(); // Ensure we have latest data
-  
-  if(!allClasses.__owners) allClasses.__owners = {};
-  if(allClasses.__owners[code] && allClasses.__owners[code] !== teacherId){
-    statusEl.textContent = '❌ Not Available! Yeh Group Code kisi aur teacher ne pehle se le rakha hai.'; 
-    statusEl.style.color = '#dc2626';
+  try {
+    // Check availability
+    const { data: existing } = await supabase
+      .from('class_settings')
+      .select('teacher_id')
+      .eq('class_code', code)
+      .single();
+    
+    if(existing && existing.teacher_id && existing.teacher_id !== teacherId){
+      showInlineStatus('settingsStatus', 'error', '❌ Not Available! Yeh Group Code kisi aur teacher ne pehle se le rakha hai.');
+      checkGroupAvail();
+      return;
+    }
+    
+    // Save to Supabase
+    const { error } = await supabase
+      .from('class_settings')
+      .upsert({
+        class_code: code,
+        teacher_id: teacherId,
+        api_key_encrypted: btoa(key),
+        ai_model: model,
+        student_activity: {},
+        doubts_log: [],
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'class_code' });
+    
+    if(error) throw error;
+    
+    // Also save to localStorage for immediate use
+    localStorage.setItem('or_key', key);
+    localStorage.setItem('saved_ai_model', model);
+    
+    // Update local cache
+    if(!allClasses.__config) allClasses.__config = {};
+    if(!allClasses.__owners) allClasses.__owners = {};
+    if(!allClasses.__activity) allClasses.__activity = {};
+    allClasses.__config[code] = { k: btoa(key), m: model };
+    allClasses.__owners[code] = teacherId;
+    allClasses.__activity[code] = { students: {}, doubts: [] };
+    
+    showInlineStatus('settingsStatus', 'success', '✅ Settings saved to Class Code "' + code + '"! Students can now join and ask questions.');
+    
+    // Update live badge if this is the current code
+    if(code === currentCode){
+      liveBadge.textContent = 'Code: ' + currentCode + ' ✓ (API Key Saved)';
+      liveBadge.className = 'status-badge status-success';
+    }
+    
     checkGroupAvail();
-    return;
-  }
-  allClasses.__owners[code] = teacherId;
-  
-  if(!allClasses.__config) allClasses.__config = {};
-  allClasses.__config[code] = { k: btoa(key), m: model };
-  
-  // Also save attendance/doubt tracking structure
-  if(!allClasses.__activity) allClasses.__activity = {};
-  if(!allClasses.__activity[code]) allClasses.__activity[code] = { students: {}, doubts: [] };
-  
-  await saveCloud();
-  
-  // Also save to localStorage for immediate use
-  localStorage.setItem('or_key', key);
-  localStorage.setItem('saved_ai_model', model);
-  
-  statusEl.textContent = '✅ Settings saved to Class Code "' + code + '"! Students can now join and ask questions.'; 
-  statusEl.style.color = '#16a34a';
-  
-  // Update live badge if this is the current code
-  if(code === currentCode){
-    liveBadge.textContent = 'Code: ' + currentCode + ' ✓ (API Key Saved)';
-    liveBadge.className = 'status-badge status-success';
+  } catch(err) {
+    console.error('saveClassSettings error:', err);
+    showInlineStatus('settingsStatus', 'error', '❌ Failed to save: ' + err.message);
   }
 }
 
-// Save notes with API key & model
+// Save notes with PDF upload
 saveNotes.onclick = async () => {
   if(apiKey.value.trim()) localStorage.setItem('or_key', apiKey.value.trim());
   const code = tClassCode.value.trim().toUpperCase();
-  const title = cName.value.trim(); const text = notesText.value.trim();
-  if(!code || !title || !text){ alert('Class Code, Title aur Notes teeno bharein!'); return; }
-  currentCode = code; joinCode.value = code; localStorage.setItem('last_code', code);
-  await fetchCloud();
-  if(!allClasses.__owners) allClasses.__owners = {};
-  if(allClasses.__owners[code] && allClasses.__owners[code] !== teacherId){
-    alert('❌ Not Available! Yeh Group Code kisi aur teacher ne pehle se le rakha hai. Koi doosra unique naam chunein.');
-    checkGroupAvail();
-    return;
+  const title = cName.value.trim(); 
+  const text = notesText.value.trim();
+  
+  if(!code || !title || !text){ 
+    showInlineStatus('uploadStatus', 'error', '❌ Class Code, Title aur Notes teeno bharein!');
+    return; 
   }
-  allClasses.__owners[code] = teacherId;
-  if(!allClasses.__config) allClasses.__config = {};
-  const chosenModel = document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free';
-  allClasses.__config[code] = { k: btoa(apiKey.value.trim()), m: chosenModel };
-
-  // Also save attendance/doubt tracking structure
-  if(!allClasses.__activity) allClasses.__activity = {};
-  if(!allClasses.__activity[code]) allClasses.__activity[code] = { students: {}, doubts: [] };
-
-  if(!allClasses[code]) allClasses[code] = [];
-  allClasses[code].push({ id: Date.now(), title, text });
-  cName.value = ''; notesText.value = ''; pdfFile.value = '';
-  await saveCloud();
-  alert('Notes Online Publish ho gaye! Students ab "' + code + '" daalkar dekh sakte hain.');
-  showTab('s');
+  
+  currentCode = code; 
+  joinCode.value = code; 
+  localStorage.setItem('last_code', code);
+  
+  showInlineStatus('uploadStatus', 'info', '📤 Uploading...');
+  saveNotes.disabled = true;
+  
+  try {
+    // Check availability
+    const { data: existing } = await supabase
+      .from('class_settings')
+      .select('teacher_id')
+      .eq('class_code', code)
+      .single();
+    
+    if(existing && existing.teacher_id && existing.teacher_id !== teacherId){
+      showInlineStatus('uploadStatus', 'error', '❌ Not Available! Yeh Group Code kisi aur teacher ne pehle se le rakha hai. Koi doosra unique naam chunein.');
+      checkGroupAvail();
+      saveNotes.disabled = false;
+      return;
+    }
+    
+    // Ensure class settings exist
+    const chosenModel = document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free';
+    const apiKeyToSave = apiKey.value.trim();
+    
+    const { error: settingsError } = await supabase
+      .from('class_settings')
+      .upsert({
+        class_code: code,
+        teacher_id: teacherId,
+        api_key_encrypted: apiKeyToSave ? btoa(apiKeyToSave) : '',
+        ai_model: chosenModel,
+        student_activity: {},
+        doubts_log: [],
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'class_code' });
+    
+    if(settingsError) throw settingsError;
+    
+    // Update local cache
+    if(!allClasses.__config) allClasses.__config = {};
+    if(!allClasses.__owners) allClasses.__owners = {};
+    if(!allClasses.__activity) allClasses.__activity = {};
+    allClasses.__config[code] = { k: apiKeyToSave ? btoa(apiKeyToSave) : '', m: chosenModel };
+    allClasses.__owners[code] = teacherId;
+    allClasses.__activity[code] = { students: {}, doubts: [] };
+    
+    // Upload PDF if provided
+    let pdfUrl = null;
+    const pdfFileInput = pdfFile.files[0];
+    if(pdfFileInput) {
+      showInlineStatus('uploadStatus', 'info', '📤 Uploading PDF to Supabase Storage...');
+      pdfUrl = await uploadPDFToStorage(pdfFileInput, code);
+    }
+    
+    // Save chapter to Supabase
+    const { data: chapter, error: chapterError } = await supabase
+      .from('chapters')
+      .insert({
+        class_code: code,
+        title: title,
+        text: text,
+        pdf_url: pdfUrl,
+        teacher_id: teacherId
+      })
+      .select()
+      .single();
+    
+    if(chapterError) throw chapterError;
+    
+    // Clear form
+    cName.value = ''; 
+    notesText.value = ''; 
+    pdfFile.value = '';
+    
+    // Refresh data
+    await fetchCloud();
+    
+    showInlineStatus('uploadStatus', 'success', '✅ Notes published successfully! Students can now join with code "' + code + '"');
+    
+    // Switch to student view
+    showTab('s');
+    
+  } catch(err) {
+    console.error('saveNotes error:', err);
+    showInlineStatus('uploadStatus', 'error', '❌ Failed to publish: ' + err.message);
+  } finally {
+    saveNotes.disabled = false;
+  }
 };
 
 // Student ask question
@@ -451,14 +747,16 @@ askBtn.onclick = async () => {
   let sharedKey = '';
   try { if(cfg.k) sharedKey = atob(cfg.k); } catch(e){}
   const key = localStorage.getItem('or_key') || sharedKey;
-  const list = allClasses[currentCode] || []; const ch = list[chapterSelect.value || 0];
-  if(!q || !ch){ alert('Pehle sahi Class Code Join karein aur Chapter chunein!'); return; }
+  const list = allClasses[currentCode] || []; 
+  const selectedId = chapterSelect.value;
+  const ch = selectedId ? list.find(c => c.id == selectedId) : list[0];
+  
+  if(!q || !ch){ showInlineStatus('uploadStatus', 'error', '❌ Pehle sahi Class Code Join karein aur Chapter chunein!'); return; }
   if(!key){ 
     if(cfg.k){
-      // This shouldn't happen if cfg.k exists, but just in case
-      alert('API Key found but could not be decoded. Please contact teacher.');
+      showInlineStatus('uploadStatus', 'error', '❌ API Key found but could not be decoded. Please contact teacher.');
     } else {
-      alert('Is Class Code ke liye API Key set nahi hai. Teacher se kehiye "Save Settings to Class Code" dabayein.'); 
+      showInlineStatus('uploadStatus', 'error', '❌ Is Class Code ke liye API Key set nahi hai. Teacher se kehiye "Save Settings to Class Code" dabayein.');
       showTab('t'); 
     }
     return; 
@@ -518,9 +816,8 @@ function generateCodeChallenge(verifier) {
 
 async function initOAuth(e) {
   e.preventDefault();
-  const btn = document.getElementById('oauthBtn');
-  btn.textContent = '🔄 Generating secure link...';
-  btn.style.pointerEvents = 'none';
+  oauthBtn.textContent = '🔄 Generating secure link...';
+  oauthBtn.style.pointerEvents = 'none';
 
   try {
     const codeVerifier = generateCodeVerifier();
@@ -544,9 +841,9 @@ async function initOAuth(e) {
     const authUrl = OR_AUTH_URL + '?' + params.toString();
     window.location.href = authUrl;
   } catch(err) {
-    btn.textContent = '🔐 Connect OpenRouter Account (Auto-saves API Key)';
-    btn.style.pointerEvents = 'auto';
-    alert('OAuth error: ' + err.message);
+    oauthBtn.textContent = '🔐 Connect OpenRouter Account (Auto-saves API Key)';
+    oauthBtn.style.pointerEvents = 'auto';
+    showInlineStatus('keyStatus', 'error', 'OAuth error: ' + err.message);
   }
 }
 
@@ -565,7 +862,7 @@ async function handleOAuthCallback() {
   const error = hashParams.get('error') || urlParams.get('error');
 
   if(error) {
-    alert('OAuth error: ' + error);
+    showInlineStatus('keyStatus', 'error', 'OAuth error: ' + error);
     window.history.replaceState({}, document.title, window.location.pathname);
     return;
   }
@@ -576,28 +873,44 @@ async function handleOAuthCallback() {
     const classCode = sessionStorage.getItem('pkce_class_code');
 
     if(state !== savedState) {
-      alert('Invalid OAuth state');
+      showInlineStatus('keyStatus', 'error', 'Invalid OAuth state');
       return;
     }
 
-    const btn = document.getElementById('oauthBtn');
-    
     // Save API key (OpenRouter uses the access token as API key)
-    const apiKeyInput = document.getElementById('apiKey');
-    apiKeyInput.value = accessToken;
+    apiKey.value = accessToken;
     localStorage.setItem('or_key', accessToken);
 
-    // Also save to cloud config for this class code
-    if(classCode && allClasses.__config) {
+    // Also save to Supabase for this class code
+    if(classCode && supabaseReady) {
       const chosenModel = document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free';
-      allClasses.__config[classCode] = { k: btoa(accessToken), m: chosenModel };
-      await saveCloud();
+      
+      const { error } = await supabase
+        .from('class_settings')
+        .upsert({
+          class_code: classCode,
+          teacher_id: teacherId,
+          api_key_encrypted: btoa(accessToken),
+          ai_model: chosenModel,
+          student_activity: {},
+          doubts_log: [],
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'class_code' });
+      
+      if(!error) {
+        // Update local cache
+        if(!allClasses.__config) allClasses.__config = {};
+        if(!allClasses.__owners) allClasses.__owners = {};
+        if(!allClasses.__activity) allClasses.__activity = {};
+        allClasses.__config[classCode] = { k: btoa(accessToken), m: chosenModel };
+        allClasses.__owners[classCode] = teacherId;
+        allClasses.__activity[classCode] = { students: {}, doubts: [] };
+      }
     }
 
-    document.getElementById('keyStatus').textContent = '✅ Connected! API Key auto-saved to Class Code.';
-    document.getElementById('keyStatus').style.color = '#16a34a';
-    btn.textContent = '✅ OpenRouter Connected - API Key Saved';
-    btn.style.background = '#22c55e';
+    showInlineStatus('keyStatus', 'success', '✅ Connected! API Key auto-saved to Class Code.');
+    oauthBtn.textContent = '✅ OpenRouter Connected - API Key Saved';
+    oauthBtn.style.background = '#22c55e';
 
     // Clean up
     sessionStorage.removeItem('pkce_verifier');
@@ -615,13 +928,12 @@ async function handleOAuthCallback() {
     const classCode = sessionStorage.getItem('pkce_class_code');
 
     if(state !== savedState || !codeVerifier) {
-      alert('Invalid OAuth state');
+      showInlineStatus('keyStatus', 'error', 'Invalid OAuth state');
       return;
     }
 
-    const btn = document.getElementById('oauthBtn');
-    btn.textContent = '🔄 Exchanging code for token...';
-    btn.style.pointerEvents = 'none';
+    oauthBtn.textContent = '🔄 Exchanging code for token...';
+    oauthBtn.style.pointerEvents = 'none';
 
     try {
       const res = await fetch(OR_TOKEN_URL, {
@@ -636,27 +948,44 @@ async function handleOAuthCallback() {
 
       const data = await res.json();
       if(data.access_token) {
-        const apiKeyInput = document.getElementById('apiKey');
-        apiKeyInput.value = data.access_token;
+        apiKey.value = data.access_token;
         localStorage.setItem('or_key', data.access_token);
 
-        if(classCode && allClasses.__config) {
+        if(classCode && supabaseReady) {
           const chosenModel = document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free';
-          allClasses.__config[classCode] = { k: btoa(data.access_token), m: chosenModel };
-          await saveCloud();
+          
+          const { error } = await supabase
+            .from('class_settings')
+            .upsert({
+              class_code: classCode,
+              teacher_id: teacherId,
+              api_key_encrypted: btoa(data.access_token),
+              ai_model: chosenModel,
+              student_activity: {},
+              doubts_log: [],
+              updated_at: new Date().toISOString()
+            }, { onConflict: 'class_code' });
+          
+          if(!error) {
+            if(!allClasses.__config) allClasses.__config = {};
+            if(!allClasses.__owners) allClasses.__owners = {};
+            if(!allClasses.__activity) allClasses.__activity = {};
+            allClasses.__config[classCode] = { k: btoa(data.access_token), m: chosenModel };
+            allClasses.__owners[classCode] = teacherId;
+            allClasses.__activity[classCode] = { students: {}, doubts: [] };
+          }
         }
 
-        document.getElementById('keyStatus').textContent = '✅ Connected! API Key auto-saved to Class Code.';
-        document.getElementById('keyStatus').style.color = '#16a34a';
-        btn.textContent = '✅ OpenRouter Connected - API Key Saved';
-        btn.style.background = '#22c55e';
+        showInlineStatus('keyStatus', 'success', '✅ Connected! API Key auto-saved to Class Code.');
+        oauthBtn.textContent = '✅ OpenRouter Connected - API Key Saved';
+        oauthBtn.style.background = '#22c55e';
       } else {
         throw new Error(data.error_description || 'Token exchange failed');
       }
     } catch(err) {
-      btn.textContent = '🔐 Connect OpenRouter Account (Auto-saves API Key)';
-      btn.style.pointerEvents = 'auto';
-      alert('Token exchange failed: ' + err.message);
+      oauthBtn.textContent = '🔐 Connect OpenRouter Account (Auto-saves API Key)';
+      oauthBtn.style.pointerEvents = 'auto';
+      showInlineStatus('keyStatus', 'error', 'Token exchange failed: ' + err.message);
     }
 
     sessionStorage.removeItem('pkce_verifier');
@@ -667,14 +996,20 @@ async function handleOAuthCallback() {
   }
 
   // No token or code found - might be initial load without OAuth params
-  if(!window.location.search.includes('code=') && !window.location.hash.includes('access_token')) {
+  if(!window.location.search.includes('code=') && !window.location.hash.includes('access_token=')) {
     return;
   }
 }
 
 // Check for OAuth callback on load (query params or hash fragment)
 if(window.location.search.includes('code=') || window.location.search.includes('access_token=') || window.location.hash.includes('access_token=') || window.location.hash.includes('code=')) {
-  handleOAuthCallback();
+  // Wait for Supabase to be ready
+  const waitForSupabase = setInterval(() => {
+    if(supabaseReady) {
+      clearInterval(waitForSupabase);
+      handleOAuthCallback();
+    }
+  }, 100);
 }
 
 // ============ MCQ QUIZ GENERATOR ============
@@ -682,9 +1017,9 @@ function loadQuizChapters() {
   const select = document.getElementById('quizChapter');
   const list = allClasses[currentCode] || [];
   select.innerHTML = '<option value="">Select Chapter for Quiz</option>';
-  list.forEach((ch, idx) => {
+  list.forEach((ch) => {
     const opt = document.createElement('option');
-    opt.value = idx; opt.textContent = ch.title;
+    opt.value = ch.id; opt.textContent = ch.title;
     select.appendChild(opt);
   });
 }
@@ -694,16 +1029,16 @@ function loadQuizChapter() {
 }
 
 async function generateQuiz() {
-  const chapterIdx = document.getElementById('quizChapter').value;
+  const chapterId = document.getElementById('quizChapter').value;
   const list = allClasses[currentCode] || [];
-  const ch = list[chapterIdx];
-  if(!ch){ alert('Please select a chapter first'); return; }
+  const ch = list.find(c => c.id == chapterId);
+  if(!ch){ showInlineStatus('uploadStatus', 'error', '❌ Please select a chapter first'); return; }
 
   const cfg = (allClasses.__config || {})[currentCode] || {};
   let sharedKey = '';
   try { if(cfg.k) sharedKey = atob(cfg.k); } catch(e){}
   const key = localStorage.getItem('or_key') || sharedKey;
-  if(!key){ alert('API Key required. Use 1-Click OAuth or enter manually in Teacher tab.'); return; }
+  if(!key){ showInlineStatus('uploadStatus', 'error', '❌ API Key required. Use 1-Click OAuth or enter manually in Teacher tab.'); return; }
 
   const output = document.getElementById('quizOutput');
   const loading = document.getElementById('quizLoading');
@@ -809,7 +1144,8 @@ function copyQuiz() {
 // ============ ATTENDANCE & DOUBT REPORT ============
 function loadReportClassCodes() {
   const select = document.getElementById('reportClassCode');
-  const codes = Object.keys(allClasses).filter(k => !k.startsWith('__'));
+  // Get all class codes from class_settings table
+  const codes = Object.keys(allClasses.__owners || {});
   select.innerHTML = '<option value="">Select Class Code</option>';
   codes.forEach(code => {
     const opt = document.createElement('option');
@@ -878,8 +1214,9 @@ function refreshReport() {
   loadAttendanceReport();
 }
 
-// Initial load
-fetchCloud();
+// Initialize app
+initializeApp();
+
 </script>
 </body>
 </html>
