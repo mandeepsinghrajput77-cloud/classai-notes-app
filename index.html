@@ -157,8 +157,8 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
 
 <script>
 // Supabase configuration
-const SUPABASE_URL = 'https://twmuuwdppsktwjvoocaf.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_lvpVzRXCN16WT2_1YAfwoA_YSJFIVSh2';
+const SUPABASE_URL = 'https://supabase.co';
+const SUPABASE_KEY = 'sb_publishable_lvpVzRXCN16WT2_1YAfwoA_YSJFIVSh';
 
 // PDF.js setup (supports up to 50MB)
 const s = document.createElement('script');
@@ -636,9 +636,8 @@ async function saveClassSettings(){
   }
 }
 
-// Save notes with PDF upload
+// Save notes with PDF upload (only uploads PDF + inserts chapter row, no OpenRouter AI key check)
 saveNotes.onclick = async () => {
-  if(apiKey.value.trim()) localStorage.setItem('or_key', apiKey.value.trim());
   const code = tClassCode.value.trim().toUpperCase();
   const title = cName.value.trim(); 
   const text = notesText.value.trim();
@@ -656,47 +655,7 @@ saveNotes.onclick = async () => {
   saveNotes.disabled = true;
   
   try {
-    // Check availability
-    const { data: existing } = await supabase
-      .from('class_settings')
-      .select('teacher_id')
-      .eq('class_code', code)
-      .single();
-    
-    if(existing && existing.teacher_id && existing.teacher_id !== teacherId){
-      showInlineStatus('uploadStatus', 'error', '❌ Not Available! Yeh Group Code kisi aur teacher ne pehle se le rakha hai. Koi doosra unique naam chunein.');
-      checkGroupAvail();
-      saveNotes.disabled = false;
-      return;
-    }
-    
-    // Ensure class settings exist
-    const chosenModel = document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free';
-    const apiKeyToSave = apiKey.value.trim();
-    
-    const { error: settingsError } = await supabase
-      .from('class_settings')
-      .upsert({
-        class_code: code,
-        teacher_id: teacherId,
-        api_key_encrypted: apiKeyToSave ? btoa(apiKeyToSave) : '',
-        ai_model: chosenModel,
-        student_activity: {},
-        doubts_log: [],
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'class_code' });
-    
-    if(settingsError) throw settingsError;
-    
-    // Update local cache
-    if(!allClasses.__config) allClasses.__config = {};
-    if(!allClasses.__owners) allClasses.__owners = {};
-    if(!allClasses.__activity) allClasses.__activity = {};
-    allClasses.__config[code] = { k: apiKeyToSave ? btoa(apiKeyToSave) : '', m: chosenModel };
-    allClasses.__owners[code] = teacherId;
-    allClasses.__activity[code] = { students: {}, doubts: [] };
-    
-    // Upload PDF if provided
+    // Upload PDF to Supabase Storage 'PDF' bucket (if provided)
     let pdfUrl = null;
     const pdfFileInput = pdfFile.files[0];
     if(pdfFileInput) {
@@ -704,7 +663,7 @@ saveNotes.onclick = async () => {
       pdfUrl = await uploadPDFToStorage(pdfFileInput, code);
     }
     
-    // Save chapter to Supabase
+    // Insert row into 'chapters' table
     const { data: chapter, error: chapterError } = await supabase
       .from('chapters')
       .insert({
