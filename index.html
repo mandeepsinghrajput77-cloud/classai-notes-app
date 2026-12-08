@@ -93,10 +93,10 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
 
     <label>Select AI Model (Free):</label>
     <select id="aiModel" style="width:100%;padding:12px;margin:6px 0 14px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-size:15px;" onchange="localStorage.setItem('saved_ai_model', this.value)">
-      <option value="nvidia/nemotron-3-nano-30b-a3b:free">NVIDIA Nemotron 3 Nano 30B (Fast & Free)</option>
+      <option value="openrouter/free">NVIDIA Nemotron 3 Nano 30B (Fast & Free)</option>
       <option value="nvidia/nemotron-3-ultra-550b-a55b:free">NVIDIA Nemotron 3 Ultra 550B (Free)</option>
       <option value="openrouter/free">OpenRouter Auto Best (Free)</option>
-      <option value="meta-llama/llama-3.3-70b-instruct:free">Meta Llama 3.3 70B (Free)</option>
+      <option value="openrouter/free">Meta Llama 3.3 70B (Free)</option>
       <option value="google/gemma-3-27b-it:free">Google Gemma 3 27B (Free)</option>
     </select>
 
@@ -262,8 +262,8 @@ function formatMD(t){
 // 'openrouter/free' and 'auto' are not valid model IDs, so map them to a
 // known working free model so students always get an answer.
 function resolveOpenRouterModel(model){
-  if(!model || model === 'openrouter/free' || model === 'auto'){
-    return 'meta-llama/llama-3.3-70b-instruct:free';
+  if(!model || model === 'openrouter/free' || model === 'auto' || model.endsWith(':free')){
+    return 'openrouter/free';
   }
   return model;
 }
@@ -417,7 +417,7 @@ async function saveCloud(){
           .upsert({
             class_code: code,
             api_key_encrypted: cfg.k || '',
-            ai_model: cfg.m || 'nvidia/nemotron-3-nano-30b-a3b:free',
+            ai_model: cfg.m || 'openrouter/free',
             student_activity: activity.students || {},
             doubts_log: activity.doubts || [],
             updated_at: new Date().toISOString()
@@ -638,7 +638,7 @@ async function uploadPDFToStorage(file, classCode) {
 async function saveClassSettings(){
   const code = tClassCode.value.trim().toUpperCase();
   const key = apiKey.value.trim();
-  const model = document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free';
+  const model = document.getElementById('aiModel')?.value || 'openrouter/free';
   
   if(!code){ showInlineStatus('settingsStatus', 'error', '❌ Enter a Class Code first'); return; }
   if(!key){ showInlineStatus('settingsStatus', 'error', '❌ Enter an API Key first (or use 1-Click OAuth)'); return; }
@@ -806,7 +806,7 @@ askBtn.onclick = async () => {
 
   // Read ai_model from the same class_settings column saveClassSettings writes to
   const cfg = (allClasses.__config || {})[currentCode] || {};
-  const model = resolveOpenRouterModel(cfg.m || document.getElementById('aiModel')?.value || localStorage.getItem('saved_ai_model') || 'nvidia/nemotron-3-nano-30b-a3b:free');
+  const model = resolveOpenRouterModel(cfg.m || document.getElementById('aiModel')?.value || localStorage.getItem('saved_ai_model') || 'openrouter/free');
 
   try {
     const apiUrl = 'https://' + 'openrouter.ai' + '/api/v1/chat/completions';
@@ -916,7 +916,7 @@ async function handleOAuthCallback() {
 
     // Also save to Supabase for this class code
     if(classCode && supabaseReady) {
-      const chosenModel = document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free';
+      const chosenModel = document.getElementById('aiModel')?.value || 'openrouter/free';
       
       const { error } = await supabase
         .from('class_settings')
@@ -984,7 +984,7 @@ async function handleOAuthCallback() {
         localStorage.setItem('or_key', data.access_token);
 
         if(classCode && supabaseReady) {
-          const chosenModel = document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free';
+          const chosenModel = document.getElementById('aiModel')?.value || 'openrouter/free';
           
           const { error } = await supabase
             .from('class_settings')
@@ -1095,7 +1095,7 @@ Notes:
 ${ch.notes}`;
 
   // Read ai_model from the same class_settings column saveClassSettings writes to
-  const model = resolveOpenRouterModel(cfg.m || document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free');
+  const model = resolveOpenRouterModel(cfg.m || document.getElementById('aiModel')?.value || 'openrouter/free');
 
   try {
     const apiUrl = 'https://' + 'openrouter.ai' + '/api/v1/chat/completions';
