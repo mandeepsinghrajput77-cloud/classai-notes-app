@@ -16,6 +16,10 @@ header h1{font-size:18px}
 label{display:block;font-size:13px;font-weight:700;margin-bottom:6px;color:#334155}
 input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px solid #cbd5e1;margin-bottom:12px;font-size:14px;background:#fff}
 .btn{width:100%;padding:12px;border:none;border-radius:10px;background:#0f766e;color:#fff;font-weight:700;font-size:15px}
+.btn:disabled{background:#94a3b8;cursor:not-allowed}
+.btn-secondary{background:#3b82f6}
+.btn-danger{background:#ef4444}
+.btn-success{background:#22c55e}
 .row{display:flex;gap:8px;margin-bottom:12px}
 .row input{margin-bottom:0;flex:1;text-transform:uppercase;font-weight:700}
 .row button{width:auto;padding:0 18px}
@@ -25,10 +29,30 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
 .ai{background:#f1f5f9;color:#0f172a;align-self:flex-start;max-width:92%;border:1px solid #e2e8f0}
 .ch-item{display:flex;justify-content:space-between;align-items:center;padding:10px;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:8px;background:#f8fafc}
 .del-btn{background:#fee2e2;color:#dc2626;border:none;padding:6px 10px;border-radius:8px;font-weight:700;font-size:12px}
+.status-badge{display:inline-block;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:700}
+.status-success{background:#dcfce7;color:#166534}
+.status-warning{background:#fef3c7;color:#92400e}
+.status-error{background:#fee2e2;color:#991b1b}
+.oauth-btn{background:#6366f1;color:#fff;font-weight:700;padding:12px;border-radius:10px;border:none;text-align:center;display:block;text-decoration:none}
+.oauth-btn:hover{background:#4f46e5}
+.quiz-card{border:1px solid #e0e7ff;background:#fafbff;border-radius:12px;padding:14px;margin-bottom:12px}
+.quiz-q{font-weight:600;margin-bottom:8px;padding:10px;background:#fff;border-radius:8px;border:1px solid #e0e7ff}
+.quiz-opt{display:block;margin:6px 0;padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer}
+.quiz-opt.correct{border-color:#22c55e;background:#dcfce7}
+.quiz-opt.incorrect{border-color:#ef4444;background:#fee2e2}
+.report-row{display:flex;justify-content:space-between;padding:10px;border-bottom:1px solid #e2e8f0;font-size:13px}
+.report-row:last-child{border-bottom:none}
+.weak-chapter{color:#dc2626;font-weight:600}
+.active-student{color:#16a34a;font-weight:600}
+.copy-btn{background:#e0e7ff;color:#3730a3;border:none;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer}
+.copy-btn:hover{background:#c7d2fe}
+.preview-area{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;max-height:200px;overflow-y:auto;font-size:13px;white-space:pre-wrap}
+.progress-bar{height:6px;background:#e2e8f0;border-radius:3px;overflow:hidden;margin:8px 0}
+.progress-fill{height:100%;background:#0f766e;transition:width .3s}
 </style>
 </head>
 <body>
-<header><h1>ClassAI Live Group</h1><span id="liveBadge" style="font-size:12px;background:#115e59;padding:4px 9px;border-radius:99px">Code: CLASS10</span></header>
+<header><h1>ClassAI Live Group</h1><span id="liveBadge" class="status-badge status-success">Code: CLASS10</span></header>
 <div class="tabs">
   <button class="tab active" id="tStudent" onclick="showTab('s')">Student Doubt Chat</button>
   <button class="tab" id="tTeacher" onclick="showTab('t')">Teacher Upload Notes</button>
@@ -52,8 +76,16 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
     <label>Class Group Code Banayein / Chunein:</label>
     <input id="tClassCode" oninput="checkGroupAvail()" value="CLASS10" style="text-transform:uppercase;font-weight:700">
     <div id="codeStatus" style="font-size:13px;font-weight:600;margin:-6px 0 12px;"></div>
-    <label>OpenRouter API Key (sk-or-v1-...)</label>
+
+    <!-- OpenRouter OAuth PKCE Button -->
+    <label>1-Click OpenRouter Connect (OAuth PKCE):</label>
+    <a id="oauthBtn" class="oauth-btn" href="#" onclick="initOAuth(event)">🔐 Connect OpenRouter Account (Auto-saves API Key)</a>
+    <p style="font-size:12px;color:#64748b;margin-top:6px">Opens OpenRouter consent → auto-saves your API key & model to this Class Code</p>
+
+    <label>Or Enter OpenRouter API Key Manually (sk-or-v1-...):</label>
     <input id="apiKey" type="password" placeholder="sk-or-v1-...">
+    <div id="keyStatus" style="font-size:12px;margin:-6px 0 12px;"></div>
+
     <label>Select AI Model (Free):</label>
     <select id="aiModel" style="width:100%;padding:12px;margin:6px 0 14px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-size:15px;" onchange="localStorage.setItem('saved_ai_model', this.value)">
       <option value="nvidia/nemotron-3-nano-30b-a3b:free">NVIDIA Nemotron 3 Nano 30B (Fast & Free)</option>
@@ -62,42 +94,108 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
       <option value="meta-llama/llama-3.3-70b-instruct:free">Meta Llama 3.3 70B (Free)</option>
       <option value="google/gemma-3-27b-it:free">Google Gemma 3 27B (Free)</option>
     </select>
+
     <label>New Chapter / PDF Title</label>
     <input id="cName" placeholder="e.g., Chapter 2 - Acids & Bases">
-    <label>Upload Notes PDF</label>
+    <label>Upload Notes PDF (up to 50MB):</label>
     <input id="pdfFile" type="file" accept=".pdf">
+    <div id="pdfProgress" class="progress-bar" style="display:none"><div class="progress-fill" id="pdfProgressFill" style="width:0%"></div></div>
+    <p id="pdfStatus" style="font-size:12px;color:#64748b;margin:-8px 0 12px;"></p>
+
     <label>Notes Content:</label>
     <textarea id="notesText" rows="5"></textarea>
     <button class="btn" id="saveNotes">☁️ Upload & Publish to Class Code</button>
   </div>
+
+  <!-- MCQ Quiz Generator -->
+  <div class="card quiz-card" id="quizGenerator">
+    <h3 style="margin-bottom:12px;color:#3730a3">📝 1-Click MCQ Quiz Generator</h3>
+    <div class="row">
+      <select id="quizChapter" style="flex:1;padding:12px;margin-bottom:0" onchange="loadQuizChapter()">
+        <option value="">Select Chapter for Quiz</option>
+      </select>
+      <button class="btn btn-secondary" style="width:auto;padding:0 18px" onclick="generateQuiz()">Generate 5 MCQs + 3 Q&A</button>
+    </div>
+    <div id="quizOutput" style="display:none">
+      <div id="quizQuestions"></div>
+      <button class="btn copy-btn" onclick="copyQuiz()" style="width:auto;margin-top:12px">📋 Copy Quiz to Clipboard</button>
+    </div>
+    <div id="quizLoading" style="display:none;text-align:center;padding:20px;color:#6366f1">Generating quiz with AI...</div>
+  </div>
+
+  <!-- Student Attendance & Doubt Report -->
+  <div class="card quiz-card" id="attendanceReport">
+    <h3 style="margin-bottom:12px;color:#166534">📊 Student Attendance & Doubt Report</h3>
+    <div class="row">
+      <select id="reportClassCode" style="flex:1;padding:12px;margin-bottom:0" onchange="loadAttendanceReport()">
+        <option value="">Select Class Code</option>
+      </select>
+      <button class="btn btn-secondary" style="width:auto;padding:0 18px" onclick="refreshReport()">Refresh Report</button>
+    </div>
+    <div id="reportOutput" style="display:none;margin-top:12px">
+      <div style="font-weight:700;margin-bottom:8px;color:#334155">Active Students:</div>
+      <div id="activeStudents" class="preview-area" style="max-height:150px"></div>
+      <div style="font-weight:700;margin:12px 0 8px;color:#334155">Weak Chapters (Most Doubts):</div>
+      <div id="weakChapters" class="preview-area" style="max-height:150px"></div>
+      <div style="font-weight:700;margin:12px 0 8px;color:#334155">Recent Doubts:</div>
+      <div id="recentDoubts" class="preview-area" style="max-height:150px"></div>
+    </div>
+    <div id="reportLoading" style="display:none;text-align:center;padding:20px;color:#16a34a">Loading report...</div>
+  </div>
+
   <div class="card"><label>Online Chapters:</label><div id="savedList"></div></div>
 </div>
+
 <script>
+// PDF.js setup (supports up to 50MB)
+const s = document.createElement('script');
+s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs';
+s.type = 'module';
+s.onload = () => {
+  if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs';
+};
+document.head.appendChild(s);
+
+// Cloud storage (JSONBin.io)
 const JB_BIN = "6b16558575de94618d4883d4";
 const JB_KEY = "$2a$10$trOcCAkNzLJ1/Zot2KOOvOnTMGYhcIVl19RN0l0L5mplOc6apPFFK";
 const JB_URL = "https://" + "api.jsonbin.io" + "/v3/b/" + JB_BIN;
 
+// OpenRouter OAuth PKCE Configuration (no client_id needed)
+const OR_AUTH_URL = "https://openrouter.ai/auth";
+const OR_TOKEN_URL = "https://openrouter.ai/api/v1/auth/token";
+
+let allClasses = {};
+let teacherId = localStorage.getItem('teacher_uid');
+if(!teacherId){ teacherId = 'T_' + Math.random().toString(36).substr(2,9); localStorage.setItem('teacher_uid', teacherId); }
+let currentCode = (localStorage.getItem('last_code') || 'CLASS10').toUpperCase();
+let currentQuiz = null;
+
+joinCode.value = currentCode; tClassCode.value = currentCode;
+apiKey.value = localStorage.getItem('or_key') || '';
+if(document.getElementById('aiModel') && localStorage.getItem('saved_ai_model')) document.getElementById('aiModel').value = localStorage.getItem('saved_ai_model');
+
+// Format markdown
 function formatMD(t){
   return t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
     .replace(/\*\*(.*?)\*\*/g,"<b>$1</b>")
     .replace(/^\s*\*\s+(.*)$/gm,"• $1")
     .replace(/\n/g,"<br>");
 }
+
+// Tab switching
 function showTab(w){
   document.getElementById('studentView').style.display = w==='s'?'block':'none';
   document.getElementById('teacherView').style.display = w==='t'?'block':'none';
   document.getElementById('tStudent').className = 'tab'+(w==='s'?' active':'');
   document.getElementById('tTeacher').className = 'tab'+(w==='t'?' active':'');
+  if(w==='t'){
+    loadQuizChapters();
+    loadReportClassCodes();
+  }
 }
 
-const s = document.createElement('script');
-s.src = './vendor/pdf.min.js';
-s.onload = () => { if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.js'; };
-document.head.appendChild(s);
-
-let allClasses = {};
-let teacherId = localStorage.getItem('teacher_uid');
-if(!teacherId){ teacherId = 'T_' + Math.random().toString(36).substr(2,9); localStorage.setItem('teacher_uid', teacherId); }
+// Check group availability
 function checkGroupAvail(){
   const st = document.getElementById('codeStatus');
   if(!st) return;
@@ -115,40 +213,50 @@ function checkGroupAvail(){
     st.textContent = '✅ Available';
   }
 }
-let currentCode = (localStorage.getItem('last_code') || 'CLASS10').toUpperCase();
-joinCode.value = currentCode; tClassCode.value = currentCode;
-apiKey.value = localStorage.getItem('or_key') || '';
 
+// Cloud fetch
 async function fetchCloud(){
   liveBadge.textContent = 'Syncing...';
+  liveBadge.className = 'status-badge status-warning';
   try{
     const r = await fetch(JB_URL + '/latest', { headers: { 'X-Master-Key': JB_KEY } });
     const d = await r.json();
     allClasses = d.record || {};
     renderClassUI();
     checkGroupAvail();
-  }catch(e){ liveBadge.textContent = 'Offline'; }
+    liveBadge.textContent = 'Code: ' + currentCode;
+    liveBadge.className = 'status-badge status-success';
+  }catch(e){
+    liveBadge.textContent = 'Offline';
+    liveBadge.className = 'status-badge status-error';
+  }
 }
 
+// Cloud save
 async function saveCloud(){
   liveBadge.textContent = 'Uploading...';
+  liveBadge.className = 'status-badge status-warning';
   await fetch(JB_URL, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', 'X-Master-Key': JB_KEY },
     body: JSON.stringify(allClasses)
   });
   renderClassUI();
-    checkGroupAvail();
+  checkGroupAvail();
+  liveBadge.textContent = 'Code: ' + currentCode;
+  liveBadge.className = 'status-badge status-success';
 }
 
+// Join class
 function joinClass(){
   currentCode = joinCode.value.trim().toUpperCase() || 'CLASS10';
   tClassCode.value = currentCode;
   localStorage.setItem('last_code', currentCode);
   if(document.getElementById('aiModel') && localStorage.getItem('saved_ai_model')) document.getElementById('aiModel').value = localStorage.getItem('saved_ai_model');
-fetchCloud();
+  fetchCloud();
 }
 
+// Render class UI
 function renderClassUI(){
   liveBadge.textContent = 'Code: ' + currentCode;
   const list = allClasses[currentCode] || [];
@@ -170,33 +278,72 @@ function renderClassUI(){
   renderSelectedChapter();
 }
 
+// Render selected chapter
 function renderSelectedChapter(){
   const list = allClasses[currentCode] || [];
   const ch = list[chapterSelect.value || 0];
   notePreview.textContent = ch ? ch.text : '';
 }
 
+// Delete chapter
 async function delChapter(idx){
   if(!allClasses[currentCode]) return;
   allClasses[currentCode].splice(idx, 1);
   await saveCloud();
 }
 
+// PDF extraction (up to 50MB)
 pdfFile.onchange = async (e) => {
   const file = e.target.files[0]; if(!file) return;
-  if(!cName.value.trim()) cName.value = file.name.replace(/\.pdf$/i, '');
-  const buf = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({data:buf}).promise;
-  let full = '';
-  for(let i=1; i<=Math.min(pdf.numPages,10); i++){
-    const page = await pdf.getPage(i);
-    const txt = await page.getTextContent();
-    full += txt.items.map(x=>x.str).join(' ') + '\n';
+  if(file.size > 50 * 1024 * 1024){
+    alert('PDF size must be under 50MB');
+    pdfFile.value = '';
+    return;
   }
-  notesText.value = full.trim();
-  alert('PDF text extract ho gaya! Ab Upload & Publish par tap karein.');
+  if(!cName.value.trim()) cName.value = file.name.replace(/\.pdf$/i, '');
+
+  const progressBar = document.getElementById('pdfProgress');
+  const progressFill = document.getElementById('pdfProgressFill');
+  const pdfStatus = document.getElementById('pdfStatus');
+  progressBar.style.display = 'block';
+  pdfStatus.textContent = 'Reading PDF...';
+
+  try{
+    const buf = await file.arrayBuffer();
+    pdfStatus.textContent = 'Loading PDF (' + (file.size/1024/1024).toFixed(1) + 'MB)...';
+
+    // Use pdf.js with progress
+    const loadingTask = pdfjsLib.getDocument({data:buf});
+    loadingTask.onProgress = (prog) => {
+      const pct = Math.round((prog.loaded / prog.total) * 100);
+      progressFill.style.width = pct + '%';
+      pdfStatus.textContent = 'Loading: ' + pct + '%';
+    };
+    const pdf = await loadingTask.promise;
+
+    pdfStatus.textContent = 'Extracting text from ' + pdf.numPages + ' pages...';
+    let full = '';
+    const maxPages = Math.min(pdf.numPages, 50); // Up to 50 pages
+
+    for(let i=1; i<=maxPages; i++){
+      const page = await pdf.getPage(i);
+      const txt = await page.getTextContent();
+      full += txt.items.map(x=>x.str).join(' ') + '\n\n';
+      progressFill.style.width = Math.round((i/maxPages)*100) + '%';
+      pdfStatus.textContent = 'Extracting page ' + i + ' of ' + maxPages + '...';
+    }
+    notesText.value = full.trim();
+    pdfStatus.textContent = '✅ PDF text extracted successfully!';
+    progressFill.style.width = '100%';
+    setTimeout(() => { progressBar.style.display = 'none'; pdfStatus.textContent = ''; }, 2000);
+  }catch(err){
+    pdfStatus.textContent = '❌ Error: ' + err.message;
+    progressFill.style.background = '#ef4444';
+    setTimeout(() => { progressBar.style.display = 'none'; progressFill.style.background = '#0f766e'; pdfStatus.textContent = ''; }, 3000);
+  }
 };
 
+// Save notes with API key & model
 saveNotes.onclick = async () => {
   if(apiKey.value.trim()) localStorage.setItem('or_key', apiKey.value.trim());
   const code = tClassCode.value.trim().toUpperCase();
@@ -214,6 +361,11 @@ saveNotes.onclick = async () => {
   if(!allClasses.__config) allClasses.__config = {};
   const chosenModel = document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free';
   allClasses.__config[code] = { k: btoa(apiKey.value.trim()), m: chosenModel };
+
+  // Also save attendance/doubt tracking structure
+  if(!allClasses.__activity) allClasses.__activity = {};
+  if(!allClasses.__activity[code]) allClasses.__activity[code] = { students: {}, doubts: [] };
+
   if(!allClasses[code]) allClasses[code] = [];
   allClasses[code].push({ id: Date.now(), title, text });
   cName.value = ''; notesText.value = ''; pdfFile.value = '';
@@ -222,6 +374,7 @@ saveNotes.onclick = async () => {
   showTab('s');
 };
 
+// Student ask question
 askBtn.onclick = async () => {
   const q = qInput.value.trim();
   const cfg = (allClasses.__config || {})[currentCode] || {};
@@ -231,6 +384,22 @@ askBtn.onclick = async () => {
   const list = allClasses[currentCode] || []; const ch = list[chapterSelect.value || 0];
   if(!q || !ch){ alert('Pehle sahi Class Code Join karein aur Chapter chunein!'); return; }
   if(!key){ alert('Pehle Teacher tab mein API Key daalein!'); showTab('t'); return; }
+
+  // Track student activity
+  const studentId = localStorage.getItem('student_uid') || 'S_' + Math.random().toString(36).substr(2,9);
+  localStorage.setItem('student_uid', studentId);
+  if(allClasses.__activity && allClasses.__activity[currentCode]){
+    const act = allClasses.__activity[currentCode];
+    if(!act.students[studentId]) act.students[studentId] = { firstSeen: Date.now(), lastSeen: Date.now(), doubts: 0, chapters: {} };
+    act.students[studentId].lastSeen = Date.now();
+    act.students[studentId].doubts++;
+    const chTitle = ch.title;
+    act.students[studentId].chapters[chTitle] = (act.students[studentId].chapters[chTitle] || 0) + 1;
+    act.doubts.push({ studentId, question: q, chapter: chTitle, time: Date.now() });
+    if(act.doubts.length > 500) act.doubts = act.doubts.slice(-500);
+    await saveCloud();
+  }
+
   chatBox.innerHTML += '<div class="msg u">' + q + '</div>';
   qInput.value = '';
   const wid = 'w' + Date.now();
@@ -254,7 +423,383 @@ askBtn.onclick = async () => {
   } catch(err) { document.getElementById(wid).textContent = 'Network error: ' + err.message; }
   chatBox.scrollTop = chatBox.scrollHeight;
 };
-if(document.getElementById('aiModel') && localStorage.getItem('saved_ai_model')) document.getElementById('aiModel').value = localStorage.getItem('saved_ai_model');
+
+// ============ OAUTH PKCE ============
+function generateCodeVerifier() {
+  const array = new Uint8Array(32);
+  crypto.getRandomValues(array);
+  return btoa(String.fromCharCode(...array)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+function generateCodeChallenge(verifier) {
+  return crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
+    .then(digest => btoa(String.fromCharCode(...new Uint8Array(digest)))
+      .replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_'));
+}
+
+async function initOAuth(e) {
+  e.preventDefault();
+  const btn = document.getElementById('oauthBtn');
+  btn.textContent = '🔄 Generating secure link...';
+  btn.style.pointerEvents = 'none';
+
+  try {
+    const codeVerifier = generateCodeVerifier();
+    const codeChallenge = await generateCodeChallenge(codeVerifier);
+    const state = Math.random().toString(36).substr(2, 16);
+    const callbackUrl = window.location.origin + window.location.pathname;
+
+    // Store PKCE params for callback verification
+    sessionStorage.setItem('pkce_verifier', codeVerifier);
+    sessionStorage.setItem('pkce_state', state);
+    sessionStorage.setItem('pkce_class_code', tClassCode.value.trim().toUpperCase());
+
+    // OpenRouter simplified auth flow: no client_id required
+    const params = new URLSearchParams({
+      callback_url: callbackUrl,
+      code_challenge: codeChallenge,
+      code_challenge_method: 'S256',
+      state: state
+    });
+
+    const authUrl = OR_AUTH_URL + '?' + params.toString();
+    window.location.href = authUrl;
+  } catch(err) {
+    btn.textContent = '🔐 Connect OpenRouter Account (Auto-saves API Key)';
+    btn.style.pointerEvents = 'auto';
+    alert('OAuth error: ' + err.message);
+  }
+}
+
+// Handle OAuth callback (supports both query params and hash fragment)
+async function handleOAuthCallback() {
+  // Check both query string and hash fragment for token
+  const urlParams = new URLSearchParams(window.location.search);
+  const hashParams = new URLSearchParams(window.location.hash.slice(1));
+  
+  // Try to get access_token from hash fragment first (OAuth implicit flow style)
+  // then from query params (authorization code flow)
+  const accessToken = hashParams.get('access_token') || urlParams.get('access_token');
+  const tokenType = hashParams.get('token_type') || urlParams.get('token_type');
+  const expiresIn = hashParams.get('expires_in') || urlParams.get('expires_in');
+  const state = hashParams.get('state') || urlParams.get('state');
+  const error = hashParams.get('error') || urlParams.get('error');
+
+  if(error) {
+    alert('OAuth error: ' + error);
+    window.history.replaceState({}, document.title, window.location.pathname);
+    return;
+  }
+
+  // If we got an access token directly in the callback
+  if(accessToken) {
+    const savedState = sessionStorage.getItem('pkce_state');
+    const classCode = sessionStorage.getItem('pkce_class_code');
+
+    if(state !== savedState) {
+      alert('Invalid OAuth state');
+      return;
+    }
+
+    const btn = document.getElementById('oauthBtn');
+    
+    // Save API key (OpenRouter uses the access token as API key)
+    const apiKeyInput = document.getElementById('apiKey');
+    apiKeyInput.value = accessToken;
+    localStorage.setItem('or_key', accessToken);
+
+    // Also save to cloud config for this class code
+    if(classCode && allClasses.__config) {
+      const chosenModel = document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free';
+      allClasses.__config[classCode] = { k: btoa(accessToken), m: chosenModel };
+      await saveCloud();
+    }
+
+    document.getElementById('keyStatus').textContent = '✅ Connected! API Key auto-saved to Class Code.';
+    document.getElementById('keyStatus').style.color = '#16a34a';
+    btn.textContent = '✅ OpenRouter Connected - API Key Saved';
+    btn.style.background = '#22c55e';
+
+    // Clean up
+    sessionStorage.removeItem('pkce_verifier');
+    sessionStorage.removeItem('pkce_state');
+    sessionStorage.removeItem('pkce_class_code');
+    window.history.replaceState({}, document.title, window.location.pathname);
+    return;
+  }
+
+  // Fallback: check for authorization code (if OpenRouter uses code flow)
+  const code = urlParams.get('code');
+  if(code) {
+    const savedState = sessionStorage.getItem('pkce_state');
+    const codeVerifier = sessionStorage.getItem('pkce_verifier');
+    const classCode = sessionStorage.getItem('pkce_class_code');
+
+    if(state !== savedState || !codeVerifier) {
+      alert('Invalid OAuth state');
+      return;
+    }
+
+    const btn = document.getElementById('oauthBtn');
+    btn.textContent = '🔄 Exchanging code for token...';
+    btn.style.pointerEvents = 'none';
+
+    try {
+      const res = await fetch(OR_TOKEN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          grant_type: 'authorization_code',
+          code: code,
+          code_verifier: codeVerifier
+        })
+      });
+
+      const data = await res.json();
+      if(data.access_token) {
+        const apiKeyInput = document.getElementById('apiKey');
+        apiKeyInput.value = data.access_token;
+        localStorage.setItem('or_key', data.access_token);
+
+        if(classCode && allClasses.__config) {
+          const chosenModel = document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free';
+          allClasses.__config[classCode] = { k: btoa(data.access_token), m: chosenModel };
+          await saveCloud();
+        }
+
+        document.getElementById('keyStatus').textContent = '✅ Connected! API Key auto-saved to Class Code.';
+        document.getElementById('keyStatus').style.color = '#16a34a';
+        btn.textContent = '✅ OpenRouter Connected - API Key Saved';
+        btn.style.background = '#22c55e';
+      } else {
+        throw new Error(data.error_description || 'Token exchange failed');
+      }
+    } catch(err) {
+      btn.textContent = '🔐 Connect OpenRouter Account (Auto-saves API Key)';
+      btn.style.pointerEvents = 'auto';
+      alert('Token exchange failed: ' + err.message);
+    }
+
+    sessionStorage.removeItem('pkce_verifier');
+    sessionStorage.removeItem('pkce_state');
+    sessionStorage.removeItem('pkce_class_code');
+    window.history.replaceState({}, document.title, window.location.pathname);
+    return;
+  }
+
+  // No token or code found - might be initial load without OAuth params
+  if(!window.location.search.includes('code=') && !window.location.hash.includes('access_token')) {
+    return;
+  }
+}
+
+// Check for OAuth callback on load (query params or hash fragment)
+if(window.location.search.includes('code=') || window.location.search.includes('access_token=') || window.location.hash.includes('access_token=') || window.location.hash.includes('code=')) {
+  handleOAuthCallback();
+}
+
+// ============ MCQ QUIZ GENERATOR ============
+function loadQuizChapters() {
+  const select = document.getElementById('quizChapter');
+  const list = allClasses[currentCode] || [];
+  select.innerHTML = '<option value="">Select Chapter for Quiz</option>';
+  list.forEach((ch, idx) => {
+    const opt = document.createElement('option');
+    opt.value = idx; opt.textContent = ch.title;
+    select.appendChild(opt);
+  });
+}
+
+function loadQuizChapter() {
+  // Just updates selection, generateQuiz will use it
+}
+
+async function generateQuiz() {
+  const chapterIdx = document.getElementById('quizChapter').value;
+  const list = allClasses[currentCode] || [];
+  const ch = list[chapterIdx];
+  if(!ch){ alert('Please select a chapter first'); return; }
+
+  const cfg = (allClasses.__config || {})[currentCode] || {};
+  let sharedKey = '';
+  try { if(cfg.k) sharedKey = atob(cfg.k); } catch(e){}
+  const key = localStorage.getItem('or_key') || sharedKey;
+  if(!key){ alert('API Key required. Use 1-Click OAuth or enter manually in Teacher tab.'); return; }
+
+  const output = document.getElementById('quizOutput');
+  const loading = document.getElementById('quizLoading');
+  const questionsDiv = document.getElementById('quizQuestions');
+  output.style.display = 'none';
+  loading.style.display = 'block';
+  questionsDiv.innerHTML = '';
+
+  const prompt = `Based ONLY on the following Teacher Notes, generate:
+1. Exactly 5 Multiple Choice Questions (MCQs) with 4 options each (A, B, C, D) and the correct answer marked
+2. Exactly 3 Important Questions with detailed answers
+
+Format as JSON:
+{
+  "mcqs": [
+    {"question": "...", "options": ["A) ...", "B) ...", "C) ...", "D) ..."], "correct": 0, "explanation": "..."}
+  ],
+  "important": [
+    {"question": "...", "answer": "..."}
+  ]
+}
+
+Chapter: ${ch.title}
+Notes:
+${ch.text}`;
+
+  try {
+    const apiUrl = 'https://' + 'openrouter.ai' + '/api/v1/chat/completions';
+    const res = await fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: cfg.m || document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free',
+        messages: [
+          { role: 'system', content: 'You are an expert teacher creating quizzes. Output ONLY valid JSON as specified. No extra text.' },
+          { role: 'user', content: prompt }
+        ],
+        temperature: 0.3
+      })
+    });
+    const data = await res.json();
+    const content = data.choices?.[0]?.message?.content || '';
+    const jsonMatch = content.match(/\{[\s\S]*\}/);
+    if(!jsonMatch) throw new Error('Invalid JSON response');
+    currentQuiz = JSON.parse(jsonMatch[0]);
+    renderQuiz(currentQuiz, ch.title);
+  } catch(err) {
+    questionsDiv.innerHTML = '<div style="color:#dc2626;padding:12px">Error generating quiz: ' + err.message + '</div>';
+  } finally {
+    loading.style.display = 'none';
+    output.style.display = 'block';
+  }
+}
+
+function renderQuiz(quiz, chapterTitle) {
+  const div = document.getElementById('quizQuestions');
+  let html = '<div style="font-weight:700;margin-bottom:12px;color:#3730a3">📚 Quiz: ' + chapterTitle + '</div>';
+
+  // MCQs
+  html += '<div style="font-weight:700;margin:16px 0 8px;color:#334155">📝 5 MCQs</div>';
+  quiz.mcqs?.forEach((mcq, i) => {
+    html += '<div class="quiz-q"><b>Q' + (i+1) + '.</b> ' + mcq.question + '</div>';
+    mcq.options?.forEach((opt, oi) => {
+      const isCorrect = oi === mcq.correct;
+      html += '<div class="quiz-opt ' + (isCorrect ? 'correct' : '') + '" data-q="' + i + '" data-o="' + oi + '">' + opt + (isCorrect ? ' ✓' : '') + '</div>';
+    });
+    if(mcq.explanation) html += '<div style="font-size:12px;color:#64748b;margin-top:4px;margin-bottom:12px"><i>Explanation: </i>' + mcq.explanation + '</div>';
+  });
+
+  // Important Q&A
+  html += '<div style="font-weight:700;margin:16px 0 8px;color:#334155">⭐ 3 Important Questions & Answers</div>';
+  quiz.important?.forEach((iq, i) => {
+    html += '<div class="quiz-q"><b>Q' + (i+1) + '.</b> ' + iq.question + '</div>';
+    html += '<div style="padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:12px;white-space:pre-wrap">' + iq.answer + '</div>';
+  });
+
+  div.innerHTML = html;
+}
+
+function copyQuiz() {
+  if(!currentQuiz) return;
+  let text = '📚 ClassAI Quiz\n\n';
+  currentQuiz.mcqs?.forEach((mcq, i) => {
+    text += 'Q' + (i+1) + '. ' + mcq.question + '\n';
+    mcq.options?.forEach((opt, oi) => {
+      text += (oi === mcq.correct ? '✓ ' : '  ') + opt + '\n';
+    });
+    if(mcq.explanation) text += 'Explanation: ' + mcq.explanation + '\n';
+    text += '\n';
+  });
+  text += '⭐ Important Questions & Answers\n\n';
+  currentQuiz.important?.forEach((iq, i) => {
+    text += 'Q' + (i+1) + '. ' + iq.question + '\n';
+    text += 'A. ' + iq.answer + '\n\n';
+  });
+  navigator.clipboard.writeText(text);
+  const btn = document.querySelector('#quizOutput .copy-btn');
+  const orig = btn.textContent;
+  btn.textContent = '✅ Copied!';
+  setTimeout(() => btn.textContent = orig, 2000);
+}
+
+// ============ ATTENDANCE & DOUBT REPORT ============
+function loadReportClassCodes() {
+  const select = document.getElementById('reportClassCode');
+  const codes = Object.keys(allClasses).filter(k => !k.startsWith('__'));
+  select.innerHTML = '<option value="">Select Class Code</option>';
+  codes.forEach(code => {
+    const opt = document.createElement('option');
+    opt.value = code; opt.textContent = code + (allClasses.__owners?.[code] === teacherId ? ' (Yours)' : '');
+    select.appendChild(opt);
+  });
+  if(codes.includes(currentCode)) select.value = currentCode;
+}
+
+async function loadAttendanceReport() {
+  const code = document.getElementById('reportClassCode').value;
+  if(!code) return;
+
+  const output = document.getElementById('reportOutput');
+  const loading = document.getElementById('reportLoading');
+  output.style.display = 'none';
+  loading.style.display = 'block';
+
+  // Ensure we have latest data
+  await fetchCloud();
+
+  const act = (allClasses.__activity || {})[code] || { students: {}, doubts: [] };
+  const students = act.students || {};
+  const doubts = act.doubts || [];
+  const chapters = allClasses[code] || [];
+
+  // Active students (seen in last 7 days)
+  const weekAgo = Date.now() - 7*24*60*60*1000;
+  const activeStudents = Object.entries(students)
+    .filter(([_, s]) => s.lastSeen > weekAgo)
+    .sort((a, b) => b[1].lastSeen - a[1].lastSeen);
+
+  // Weak chapters (most doubts)
+  const chapterDoubtCount = {};
+  doubts.forEach(d => {
+    chapterDoubtCount[d.chapter] = (chapterDoubtCount[d.chapter] || 0) + 1;
+  });
+  const weakChapters = Object.entries(chapterDoubtCount)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5);
+
+  // Recent doubts
+  const recentDoubts = doubts.slice(-10).reverse();
+
+  // Render
+  document.getElementById('activeStudents').textContent = activeStudents.length
+    ? activeStudents.map(([id, s]) => {
+        const chaptersList = Object.entries(s.chapters || {}).map(([ch, cnt]) => ch + ' (' + cnt + ')').join(', ');
+        return '🟢 ' + id.slice(0,8) + ' — Last: ' + new Date(s.lastSeen).toLocaleString() + ' | Doubts: ' + s.doubts + ' | Chapters: ' + (chaptersList || '—');
+      }).join('\n')
+    : 'No active students in last 7 days';
+
+  document.getElementById('weakChapters').textContent = weakChapters.length
+    ? weakChapters.map(([ch, cnt]) => '🔴 ' + ch + ' — ' + cnt + ' doubts').join('\n')
+    : 'No doubt data yet';
+
+  document.getElementById('recentDoubts').textContent = recentDoubts.length
+    ? recentDoubts.map(d => '💬 ' + d.studentId.slice(0,8) + ' | ' + d.chapter + '\n   "' + d.question.slice(0,80) + (d.question.length>80?'...':'') + '"\n   ' + new Date(d.time).toLocaleString()).join('\n\n')
+    : 'No recent doubts';
+
+  loading.style.display = 'none';
+  output.style.display = 'block';
+}
+
+function refreshReport() {
+  loadAttendanceReport();
+}
+
+// Initial load
 fetchCloud();
 </script>
 </body>
