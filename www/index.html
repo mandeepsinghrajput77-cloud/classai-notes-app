@@ -52,7 +52,7 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
 </style>
 </head>
 <body>
-<header><h1>ClassAI Live Group</h1><span id="liveBadge" class="status-badge status-success">Code: CLASS10</span></header>
+<header><h1>ClassAI Live Group</h1><span id="liveBadge" class="status-badge status-warning">No Class Code Joined</span></header>
 <div class="tabs">
   <button class="tab active" id="tStudent" onclick="showTab('s')">Student Doubt Chat</button>
   <button class="tab" id="tTeacher" onclick="showTab('t')">Teacher Upload Notes</button>
@@ -60,7 +60,7 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
 <div class="box" id="studentView">
   <div class="card">
     <label>Enter Class Group Code:</label>
-    <div class="row"><input id="joinCode" value="CLASS10"><button class="btn" onclick="joinClass()">Join</button></div>
+    <div class="row"><input id="joinCode" placeholder="e.g., CLASS10"><button class="btn" onclick="joinClass()">Join</button></div>
     <label>Select Chapter / PDF Notes:</label>
     <select id="chapterSelect" onchange="renderSelectedChapter()"></select>
     <p id="notePreview" style="font-size:13px;color:#475569;max-height:80px;overflow-y:auto;background:#f8fafc;padding:8px;border-radius:8px"></p>
@@ -74,7 +74,7 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
 <div class="box" id="teacherView" style="display:none">
   <div class="card">
     <label>Class Group Code Banayein / Chunein:</label>
-    <input id="tClassCode" oninput="checkGroupAvail()" value="CLASS10" style="text-transform:uppercase;font-weight:700">
+    <input id="tClassCode" oninput="checkGroupAvail()" placeholder="e.g., CLASS10" style="text-transform:uppercase;font-weight:700">
     <div id="codeStatus" style="font-size:13px;font-weight:600;margin:-6px 0 12px;"></div>
 
     <!-- OpenRouter OAuth PKCE Button -->
@@ -94,6 +94,9 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
       <option value="meta-llama/llama-3.3-70b-instruct:free">Meta Llama 3.3 70B (Free)</option>
       <option value="google/gemma-3-27b-it:free">Google Gemma 3 27B (Free)</option>
     </select>
+
+    <button class="btn btn-success" onclick="saveClassSettings()" style="margin-bottom:14px">💾 Save Settings to Class Code (API Key + Model)</button>
+    <p id="settingsStatus" style="font-size:12px;margin:-6px 0 12px;"></p>
 
     <label>New Chapter / PDF Title</label>
     <input id="cName" placeholder="e.g., Chapter 2 - Acids & Bases">
@@ -168,7 +171,7 @@ const OR_TOKEN_URL = "https://openrouter.ai/api/v1/auth/token";
 let allClasses = {};
 let teacherId = localStorage.getItem('teacher_uid');
 if(!teacherId){ teacherId = 'T_' + Math.random().toString(36).substr(2,9); localStorage.setItem('teacher_uid', teacherId); }
-let currentCode = (localStorage.getItem('last_code') || 'CLASS10').toUpperCase();
+let currentCode = (localStorage.getItem('last_code') || '').toUpperCase();
 let currentQuiz = null;
 
 joinCode.value = currentCode; tClassCode.value = currentCode;
@@ -224,8 +227,7 @@ async function fetchCloud(){
     allClasses = d.record || {};
     renderClassUI();
     checkGroupAvail();
-    liveBadge.textContent = 'Code: ' + currentCode;
-    liveBadge.className = 'status-badge status-success';
+    // renderClassUI now handles liveBadge text and class based on config
   }catch(e){
     liveBadge.textContent = 'Offline';
     liveBadge.className = 'status-badge status-error';
@@ -243,13 +245,13 @@ async function saveCloud(){
   });
   renderClassUI();
   checkGroupAvail();
-  liveBadge.textContent = 'Code: ' + currentCode;
-  liveBadge.className = 'status-badge status-success';
+  // renderClassUI now handles liveBadge text and class based on config
 }
 
 // Join class
 function joinClass(){
-  currentCode = joinCode.value.trim().toUpperCase() || 'CLASS10';
+  currentCode = joinCode.value.trim().toUpperCase();
+  if(!currentCode){ alert('Please enter a Class Code'); return; }
   tClassCode.value = currentCode;
   localStorage.setItem('last_code', currentCode);
   if(document.getElementById('aiModel') && localStorage.getItem('saved_ai_model')) document.getElementById('aiModel').value = localStorage.getItem('saved_ai_model');
@@ -258,9 +260,31 @@ function joinClass(){
 
 // Render class UI
 function renderClassUI(){
+  if(!currentCode){
+    liveBadge.textContent = 'No Class Code Joined';
+    liveBadge.className = 'status-badge status-warning';
+    chapterSelect.innerHTML = '<option value="">Enter a Class Code and click Join</option>';
+    notePreview.textContent = 'Enter a Class Code above and click Join to load notes.';
+    savedList.innerHTML = '<p style="font-size:13px;color:#64748b">Koi chapter nahi hai.</p>';
+    return;
+  }
+  
   liveBadge.textContent = 'Code: ' + currentCode;
   const list = allClasses[currentCode] || [];
   chapterSelect.innerHTML = ''; savedList.innerHTML = '';
+  
+  // Check if this class has saved API key/model in cloud config
+  const cfg = (allClasses.__config || {})[currentCode] || {};
+  let sharedKey = '';
+  try { if(cfg.k) sharedKey = atob(cfg.k); } catch(e){}
+  
+  if(sharedKey){
+    liveBadge.className = 'status-badge status-success';
+    liveBadge.textContent += ' ✓ (API Key Saved)';
+  } else {
+    liveBadge.className = 'status-badge status-warning';
+  }
+  
   if(!list.length){
     chapterSelect.innerHTML = '<option value="">Is code par abhi koi notes nahi hain</option>';
     notePreview.textContent = 'Teacher ne is Class Code (' + currentCode + ') par abhi notes upload nahi kiye hain.';
@@ -343,6 +367,52 @@ pdfFile.onchange = async (e) => {
   }
 };
 
+// Save Class Settings (API Key + Model) to Cloud
+async function saveClassSettings(){
+  const code = tClassCode.value.trim().toUpperCase();
+  const key = apiKey.value.trim();
+  const model = document.getElementById('aiModel')?.value || 'nvidia/nemotron-3-nano-30b-a3b:free';
+  const statusEl = document.getElementById('settingsStatus');
+  
+  if(!code){ statusEl.textContent = '❌ Enter a Class Code first'; statusEl.style.color = '#dc2626'; return; }
+  if(!key){ statusEl.textContent = '❌ Enter an API Key first (or use 1-Click OAuth)'; statusEl.style.color = '#dc2626'; return; }
+  
+  statusEl.textContent = '💾 Saving...'; statusEl.style.color = '#3b82f6';
+  
+  await fetchCloud(); // Ensure we have latest data
+  
+  if(!allClasses.__owners) allClasses.__owners = {};
+  if(allClasses.__owners[code] && allClasses.__owners[code] !== teacherId){
+    statusEl.textContent = '❌ Not Available! Yeh Group Code kisi aur teacher ne pehle se le rakha hai.'; 
+    statusEl.style.color = '#dc2626';
+    checkGroupAvail();
+    return;
+  }
+  allClasses.__owners[code] = teacherId;
+  
+  if(!allClasses.__config) allClasses.__config = {};
+  allClasses.__config[code] = { k: btoa(key), m: model };
+  
+  // Also save attendance/doubt tracking structure
+  if(!allClasses.__activity) allClasses.__activity = {};
+  if(!allClasses.__activity[code]) allClasses.__activity[code] = { students: {}, doubts: [] };
+  
+  await saveCloud();
+  
+  // Also save to localStorage for immediate use
+  localStorage.setItem('or_key', key);
+  localStorage.setItem('saved_ai_model', model);
+  
+  statusEl.textContent = '✅ Settings saved to Class Code "' + code + '"! Students can now join and ask questions.'; 
+  statusEl.style.color = '#16a34a';
+  
+  // Update live badge if this is the current code
+  if(code === currentCode){
+    liveBadge.textContent = 'Code: ' + currentCode + ' ✓ (API Key Saved)';
+    liveBadge.className = 'status-badge status-success';
+  }
+}
+
 // Save notes with API key & model
 saveNotes.onclick = async () => {
   if(apiKey.value.trim()) localStorage.setItem('or_key', apiKey.value.trim());
@@ -383,7 +453,16 @@ askBtn.onclick = async () => {
   const key = localStorage.getItem('or_key') || sharedKey;
   const list = allClasses[currentCode] || []; const ch = list[chapterSelect.value || 0];
   if(!q || !ch){ alert('Pehle sahi Class Code Join karein aur Chapter chunein!'); return; }
-  if(!key){ alert('Pehle Teacher tab mein API Key daalein!'); showTab('t'); return; }
+  if(!key){ 
+    if(cfg.k){
+      // This shouldn't happen if cfg.k exists, but just in case
+      alert('API Key found but could not be decoded. Please contact teacher.');
+    } else {
+      alert('Is Class Code ke liye API Key set nahi hai. Teacher se kehiye "Save Settings to Class Code" dabayein.'); 
+      showTab('t'); 
+    }
+    return; 
+  }
 
   // Track student activity
   const studentId = localStorage.getItem('student_uid') || 'S_' + Math.random().toString(36).substr(2,9);
