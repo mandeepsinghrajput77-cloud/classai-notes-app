@@ -58,6 +58,10 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
 .live-opt.correct{background:#dcfce7;border-color:#22c55e}
 .live-opt.incorrect{background:#fee2e2;border-color:#ef4444}
 .live-opt input{margin:0;width:auto}
+#cameraModal{display:none;position:fixed;inset:0;background:#000;color:#fff;z-index:1001;align-items:center;justify-content:center;flex-direction:column}
+#cameraModal video{outline:none;max-width:94vw;max-height:68vh;border-radius:10px;background:#111}
+#micLive{display:none;color:#dc2626;font-weight:bold;font-size:13px;margin-left:8px;animation:micPulse 1.2s infinite}
+@keyframes micPulse{0%{opacity:1}50%{opacity:0.45}100%{opacity:1}}
 </style>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
@@ -245,6 +249,7 @@ let supabaseReady = false;
 // Student tools state
 let studentImage = null;   // captured photo / camera image (data URL)
 let lastAiAnswer = '';     // last AI reply (for the Listen tool)
+let camStream = null;      // active camera stream for the viewfinder modal
 
 // DOM elements
 const liveBadge = document.getElementById('liveBadge');
@@ -549,19 +554,24 @@ function showInlineStatus(elementId, type, message) {
   }
 }
 
-// Tab switching with clean Teacher PIN protection (non-blocking once verified)
+// Tab switching with Smart Teacher PIN: PIN required ONLY after joining a class group.
+// If no class is joined yet, the Teacher tab opens freely so a new teacher can create their own class without any PIN.
 function showTab(w){
   if(w === 't'){
-    const pin = localStorage.getItem('classai_teacher_pin');
-    if(!pin){
-      const p = prompt('Suraksha ke liye apna Teacher PIN / Password set karein (jitna man utna lamba):');
-      if(p && p.trim().length > 0){ localStorage.setItem('classai_teacher_pin', p.trim()); sessionStorage.setItem('t_ok','1'); alert('✅ Teacher PIN set ho gaya!'); }
-      else { return; }
-    } else if(!sessionStorage.getItem('t_ok')){
-      const entered = prompt('Teacher Tab kholne ke liye apna PIN / Password daalein:');
-      if(entered === pin){ sessionStorage.setItem('t_ok','1'); }
-      else { if(entered !== null) alert('❌ Galat PIN!'); return; }
+    const joinedCode = (currentCode || localStorage.getItem('last_code') || '').toString().trim().toUpperCase();
+    if(joinedCode){
+      const pin = localStorage.getItem('classai_teacher_pin');
+      if(!pin){
+        const p = prompt('Aapne Class Code "' + joinedCode + '" join kiya hai, isliye Teacher Tab ke liye PIN zaroori hai.\nNaya Teacher PIN / Password set karein (jitna lamba chahiye):');
+        if(p && p.trim().length > 0){ localStorage.setItem('classai_teacher_pin', p.trim()); sessionStorage.setItem('t_ok','1'); alert('✅ Teacher PIN set ho gaya!'); }
+        else { return; }
+      } else if(!sessionStorage.getItem('t_ok')){
+        const entered = prompt('Teacher Tab kholne ke liye apna PIN / Password daalein:');
+        if(entered === pin){ sessionStorage.setItem('t_ok','1'); }
+        else { if(entered !== null) alert('❌ Galat PIN! Teacher tab bina sahi PIN ke nahi khulega.'); return; }
+      }
     }
+    // No class joined yet -> open Teacher tab freely; a new teacher can create their own class without any PIN.
   }
   studentView.style.display = w==='s'?'block':'none';
   teacherView.style.display = w==='t'?'block':'none';
@@ -1385,10 +1395,21 @@ function initStudentTools(){
     '<button type="button" id="btnCamera" style="flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;">📷 Camera</button>' +
     '<button type="button" id="btnGallery" style="flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;">🖼️ Photo</button>' +
     '<button type="button" id="btnMic" style="flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;">🎤 Mic</button>' +
+    '<span id="micLive" style="display:none;color:#dc2626;font-weight:bold;font-size:13px;margin-left:6px;animation:micPulse 1.2s infinite">🔴 Listening...</span>' +
     '<button type="button" id="btnListen" style="flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;">🔊 Listen</button>' +
     '<button type="button" id="btnQuiz" style="flex:1;min-width:48%;padding:10px;background:#2563eb;color:#fff;border:none;border-radius:8px;font-weight:bold;">📝 Student 5-MCQ Live Test</button>' +
     '</div>' +
-    '<div id="toolModal" style="display:none;padding:12px;border:2px solid #2563eb;border-radius:10px;margin-top:8px;background:#f8fafc;"></div>';
+    '<div id="toolModal" style="display:none;padding:12px;border:2px solid #2563eb;border-radius:10px;margin-top:8px;background:#f8fafc;"></div>' +
+    '<div id="toolStatus" style="font-size:12px;min-height:18px;margin-top:6px"></div>' +
+    '<div id="cameraModal">' +
+    '  <video id="camView" autoplay playsinline></video>' +
+    '  <div style="margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">' +
+    '    <button type="button" id="btnCapture" style="width:auto;padding:12px 22px">📸 Capture Photo</button>' +
+    '    <button type="button" id="btnCamClose" style="width:auto;padding:12px 22px;border:1px solid #fff;background:transparent;color:#fff;font-weight:bold;border-radius:10px">❌ Close</button>' +
+    '    <button type="button" id="btnCamFallback" style="width:auto;padding:12px 22px;border:1px solid #3b82f6;background:#3b82f6;color:#fff;font-weight:bold;border-radius:10px;display:none">📁 Use File Picker Instead</button>' +
+    '  </div>' +
+    '  <div id="camStatus" style="margin-top:10px;font-size:13px;color:#fbbf24;text-align:center"></div>' +
+    '</div>';
 // Keep the Camera/Photo/Mic/Listen/5-MCQ toolbar neatly below the Ask button so
 // the question input stays right under the chat messages.
   qInp.parentNode.insertBefore(tb, askBtn.nextSibling);
@@ -1407,18 +1428,13 @@ function initStudentTools(){
   document.getElementById('toolCamera').onchange = loadImg;
   document.getElementById('toolGallery').onchange = loadImg;
 
-  document.getElementById('btnCamera').onclick = () => document.getElementById('toolCamera').click();
+  document.getElementById('btnCamera').onclick = () => openCameraModal();
+  document.getElementById('btnCamClose').onclick = closeCameraModal;
+  document.getElementById('btnCapture').onclick = capturePhoto;
+  document.getElementById('btnCamFallback').onclick = () => { closeCameraModal(); document.getElementById('toolCamera').click(); };
   document.getElementById('btnGallery').onclick = () => document.getElementById('toolGallery').click();
 
-  document.getElementById('btnMic').onclick = () => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if(!SR) return alert('Browser mein Voice support nahi hai.');
-    const rec = new SR();
-    rec.lang = 'hi-IN';
-    rec.onresult = (ev) => { qInp.value = ev.results[0][0].transcript; };
-    rec.onerror = () => {};
-    rec.start();
-  };
+  document.getElementById('btnMic').onclick = () => startVoiceInput();
 
   document.getElementById('btnListen').onclick = () => {
     if(!lastAiAnswer) return alert('Pahale koi jawaab poochein.');
@@ -1431,7 +1447,212 @@ function initStudentTools(){
   document.getElementById('btnQuiz').onclick = runStudentQuiz;
 }
 
-// Student 5-MCQ Live Test - priority: Gemini -> Groq -> OpenRouter (automatic fallback if one API fails or rate-limits)
+// Show a clear status message under the student tools toolbar
+function showToolStatus(type, message){
+  const el = document.getElementById('toolStatus');
+  if(!el) return;
+  el.className = 'inline-status ' + type;
+  el.textContent = message;
+  if(type !== 'info'){
+    setTimeout(() => { el.className = 'inline-status'; el.textContent = ''; }, 6000);
+  }
+}
+
+function setMicUI(active, label){
+  micActive = active;
+  const ind = document.getElementById('micLive');
+  if(ind){ ind.textContent = label || '🔴 Listening...'; ind.style.display = active ? 'inline-block' : 'none'; }
+  const btn = document.getElementById('btnMic');
+  if(btn){
+    btn.style.borderColor = active ? '#dc2626' : '#cbd5e1';
+    btn.style.background = active ? '#fee2e2' : '#f8fafc';
+    btn.style.color = active ? '#991b1b' : '#0f172a';
+  }
+}
+
+// ============ REAL CAMERA CAPTURE MODAL ============
+// Opens a live environment-camera viewfinder; falls back to the file picker if camera permission is denied.
+function openCameraModal(){
+  const modal = document.getElementById('cameraModal');
+  const view = document.getElementById('camView');
+  const status = document.getElementById('camStatus');
+  const capBtn = document.getElementById('btnCapture');
+  const closeBtn = document.getElementById('btnCamClose');
+  const fallbackBtn = document.getElementById('btnCamFallback');
+  status.textContent = '';
+  view.style.display = 'none';
+  capBtn.style.display = 'none';
+  closeBtn.style.display = 'inline-block';
+  fallbackBtn.style.display = 'none';
+  modal.style.display = 'flex';
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    status.textContent = 'Camera API not supported on this device — please use the file picker instead.';
+    fallbackBtn.style.display = 'inline-block';
+    return;
+  }
+  status.textContent = 'Opening camera...';
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+    .then(stream => {
+      camStream = stream;
+      view.srcObject = stream;
+      view.style.display = 'block';
+      view.onloadedmetadata = () => { try { view.play(); } catch(e) {} };
+      status.textContent = '';
+      capBtn.style.display = 'inline-block';
+    })
+    .catch(err => {
+      console.warn('Camera access failed:', err);
+      view.style.display = 'none';
+      status.textContent = 'Camera permission denied or camera unavailable — please use the file picker instead.';
+      fallbackBtn.style.display = 'inline-block';
+    });
+}
+
+function capturePhoto(){
+  const view = document.getElementById('camView');
+  if(!view || !view.videoWidth){ return; }
+  const canvas = document.createElement('canvas');
+  canvas.width = view.videoWidth;
+  canvas.height = view.videoHeight;
+  canvas.getContext('2d').drawImage(view, 0, 0);
+  studentImage = canvas.toDataURL('image/jpeg', 0.85);
+  const p = document.getElementById('toolPreview');
+  p.src = studentImage;
+  p.style.display = 'block';
+  closeCameraModal();
+}
+
+function closeCameraModal(){
+  const modal = document.getElementById('cameraModal');
+  if(!modal) return;
+  modal.style.display = 'none';
+  if(camStream){
+    camStream.getTracks().forEach(t => t.stop());
+    camStream = null;
+  }
+  const view = document.getElementById('camView');
+  if(view) view.srcObject = null;
+  document.getElementById('camStatus').textContent = '';
+}
+
+// ============ RELIABLE MIC INPUT ============
+// SpeechRecognition with clean mic permission + Listening indicator; MediaRecorder + Gemini transcription
+// fallback for browsers without SpeechRecognition (e.g., Android WebView).
+let micActive = false;
+
+function startVoiceInput(){
+  const qInp = document.getElementById('qInput');
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(SR){
+    navigator.mediaDevices.getUserMedia({ audio: true })
+      .then(() => {
+        const rec = new SR();
+        rec.lang = 'hi-IN';
+        rec.continuous = false;
+        rec.interimResults = false;
+        setMicUI(true, '🔴 Listening... speak now');
+        rec.onresult = (ev) => {
+          const transcript = (ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript) || '';
+          if(transcript.trim()){ qInp.value = transcript; }
+          setMicUI(false);
+        };
+        rec.onerror = (ev) => {
+          console.warn('Speech recognition error:', ev.error);
+          let msg = 'Voice recognition error: ' + ev.error;
+          if(ev.error === 'not-allowed') msg = 'Microphone permission denied. Allow mic access and try again.';
+          else if(ev.error === 'audio-capture' || ev.error === 'not-found') msg = 'No microphone found on this device.';
+          else if(ev.error === 'no-speech') msg = 'No speech detected. Please try again.';
+          else if(ev.error === 'service-not-allowed' || ev.error === 'aborted') msg = 'Voice service unavailable. Try again.';
+          setMicUI(false);
+          showToolStatus('error', '❌ ' + msg);
+        };
+        rec.onend = () => setMicUI(false);
+        try { rec.start(); } catch(e){
+          console.warn('rec.start failed:', e);
+          setMicUI(false);
+          showToolStatus('error', '❌ Could not start voice recognition: ' + e.message);
+        }
+      })
+      .catch(err => {
+        console.warn('Mic permission denied:', err);
+        setMicUI(false);
+        showToolStatus('error', '❌ Microphone permission denied. Allow mic access and try again.');
+      });
+    return;
+  }
+  // Fallback for browsers without SpeechRecognition (e.g., Android WebView):
+  // record short audio via MediaRecorder and transcribe it with the active Gemini API key.
+  startVoiceRecorderFallback();
+}
+
+async function startVoiceRecorderFallback(){
+  const qInp = document.getElementById('qInput');
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch(err){
+    console.warn('Mic permission denied:', err);
+    setMicUI(false);
+    showToolStatus('error', '❌ Microphone permission denied. Allow mic access and try again.');
+    return;
+  }
+  const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus'
+    : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/ogg');
+  const mediaRecorder = new MediaRecorder(stream, { mimeType: mime });
+  const chunks = [];
+  setMicUI(true, '🔴 Recording audio (5s max)...');
+  mediaRecorder.ondataavailable = (e) => { if(e.data && e.data.size) chunks.push(e.data); };
+  mediaRecorder.onstop = async () => {
+    const k = resolveKeys(currentCode);
+    if(!k.geminiKey){
+      showToolStatus('error', '❌ Google Gemini API key not configured. Add it in the Teacher tab to transcribe voice on this device.');
+      return;
+    }
+    try {
+      setMicUI(true, '🔁 Transcribing with Gemini...');
+      const base64 = btoa(String.fromCharCode(...new Uint8Array(await new Blob(chunks, { type: mime }).arrayBuffer())));
+      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + (k.geminiModel || 'gemini-2.5-flash') + ':generateContent?key=' + k.geminiKey, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [
+            { inline_data: { mime_type: mime, data: base64 } },
+            { text: 'Transcribe this audio exactly as it is spoken. Return ONLY the transcribed text in the same language (Hindi / English / Hinglish). No extra words, no labels, no explanation.' }
+          ] }]
+        })
+      });
+      if(!res.ok){
+        const t = await res.text().catch(() => '');
+        throw new Error('Gemini transcription HTTP ' + res.status + (t ? ' - ' + t.slice(0, 120) : ''));
+      }
+      const d = await res.json();
+      const text = (d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts && d.candidates[0].content.parts[0] && d.candidates[0].content.parts[0].text) || '';
+      if(text.trim()){
+        qInp.value = text.trim();
+        showToolStatus('success', '✅ Voice transcribed.');
+      } else {
+        setMicUI(false);
+        showToolStatus('error', '❌ Gemini returned empty transcription. Try speaking again.');
+      }
+    } catch(e){
+      console.warn('Voice transcription failed:', e);
+      setMicUI(false);
+      showToolStatus('error', '❌ Voice transcription failed: ' + (e.message || String(e)));
+    } finally {
+      setMicUI(false);
+    }
+    stream.getTracks().forEach(t => t.stop());
+  };
+  mediaRecorder.onerror = (e) => {
+    console.warn('MediaRecorder error:', e);
+    setMicUI(false);
+    stream.getTracks().forEach(t => t.stop());
+    showToolStatus('error', '❌ Audio recording failed.');
+  };
+  mediaRecorder.start();
+  setTimeout(() => {
+    try { if(mediaRecorder.state === 'recording') mediaRecorder.stop(); } catch(e){}
+  }, 5000);
+}
 async function runStudentQuiz(){
   const k = resolveKeys(currentCode);
   if(!k.geminiKey && !k.groqKey && !k.orKey){
