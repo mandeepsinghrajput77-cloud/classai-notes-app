@@ -1265,7 +1265,7 @@ initializeApp();
 <script>
 window.addEventListener("DOMContentLoaded", function() {
   if (window.mermaid) mermaid.initialize({ startOnLoad: false });
-  const orInp = document.querySelector('input[placeholder*="sk-or-v1"]');
+  const orInp = document.querySelector('input[type="password"]');
   if (orInp && !document.getElementById("geminiApiKeyInput")) {
     const box = document.createElement("div");
     box.style.cssText = "background:#ecfdf5;border:1px solid #10b981;padding:12px;border-radius:10px;margin-bottom:12px;";
