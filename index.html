@@ -1396,9 +1396,7 @@ Topic: ' + context;
           const { data: cached } = await supabase.from("qa_cache").select("answer").eq("class_code", classCode).eq("question", shortQ).limit(1);
           if (cached && cached.length > 0) {
             window.lastSpokenAnswer = cached[0].answer; setTimeout(renderVisuals, 300);
-            return new Response(JSON.stringify({ choices: [{ message: { content: "⚡ [Saved Answer - 0 Token]
-
-" + cached[0].answer } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+            return new Response(JSON.stringify({ choices: [{ message: { content: "⚡ [Saved Answer - 0 Token]\n\n" + cached[0].answer } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
           }
         }
 
@@ -1423,9 +1421,7 @@ Topic: ' + context;
             const prev = document.getElementById("studentPhotoPreview"); if (prev) prev.style.display = "none";
             if (typeof supabase !== "undefined" && supabase && lastUserText) supabase.from("qa_cache").insert([{ class_code: classCode, question: lastUserText.slice(-300).toLowerCase(), answer: reply }]).then(()=>{});
             setTimeout(renderVisuals, 400);
-            return new Response(JSON.stringify({ choices: [{ message: { content: "🚀 [Google " + geminiModel + "]
-
-" + reply } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+            return new Response(JSON.stringify({ choices: [{ message: { content: "🚀 [Google " + geminiModel + "]\n\n" + reply } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
           }
         }
 
@@ -1442,9 +1438,7 @@ Topic: ' + context;
             window.lastSpokenAnswer = reply;
             if (typeof supabase !== "undefined" && supabase && lastUserText) supabase.from("qa_cache").insert([{ class_code: classCode, question: lastUserText.slice(-300).toLowerCase(), answer: reply }]).then(()=>{});
             setTimeout(renderVisuals, 400);
-            return new Response(JSON.stringify({ choices: [{ message: { content: "⚡ [Groq Fast]
-
-" + reply } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+            return new Response(JSON.stringify({ choices: [{ message: { content: "⚡ [Groq Fast]\n\n" + reply } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
           }
         }
       } catch (err) {}
@@ -1466,6 +1460,7 @@ Topic: ' + context;
 
 
 
+
 <!-- V3_START -->
 <script src="https://cloudflare.com"></script>
 <script src="https://jsdelivr.net"></script>
@@ -1476,9 +1471,20 @@ Topic: ' + context;
 <script src="https://jsdelivr.net"></script>
 <script>
 function initV3() {
+    document.querySelectorAll("input").forEach(el => {
+      if ((el.placeholder||"").includes("AIzaSy")) {
+        el.value = localStorage.getItem("gemini_api_key") || el.value;
+        el.addEventListener("input", () => localStorage.setItem("gemini_api_key", el.value.trim()));
+      }
+      if ((el.placeholder||"").includes("gsk_")) {
+        el.value = localStorage.getItem("groq_api_key") || el.value;
+        el.addEventListener("input", () => localStorage.setItem("groq_api_key", el.value.trim()));
+      }
+    });
+    
   if (window.mermaid) mermaid.initialize({ startOnLoad: false });
-  const orInp = Array.from(document.querySelectorAll("input")).find(i => (i.placeholder||"").includes("sk-or") || i.type === "password");
-  if (orInp && !document.getElementById("geminiBoxV3")) {
+  const orInp = Array.from(document.querySelectorAll("input,textarea")).find(i => (i.placeholder||"").includes("sk-or") || i.type === "password");
+  if (false) {
     const box = document.createElement("div"); box.id = "geminiBoxV3";
     box.style.cssText = "background:#ecfdf5;border:2px solid #10b981;padding:12px;border-radius:10px;margin:12px 0;";
     box.innerHTML = "<b style=color:#065f46;>⚡ 1. Google Gemini API Key (Priority 1 - Fast Free):</b><br>" +
@@ -1502,7 +1508,7 @@ function initV3() {
     });
     document.getElementById("pinBtnV3").onclick=()=>{const np=prompt("Teacher PIN daalein (jitna man utna lamba):");if(np&&np.trim()){localStorage.setItem("classai_teacher_pin",np.trim());alert("✅ PIN Saved!");}};
   }
-  const qInp = Array.from(document.querySelectorAll("input")).find(i => (i.placeholder||"").toLowerCase().includes("sawaal"));
+  const askBtn = Array.from(document.querySelectorAll("button")).find(b => (b.textContent||"").includes("Jawaab Poochein")); const qInp = askBtn ? askBtn.parentNode.querySelector("input,textarea") : null;
   if (qInp && !document.getElementById("toolsV3")) {
     const tb = document.createElement("div"); tb.id = "toolsV3"; tb.style.margin = "10px 0";
     tb.innerHTML = "<img id=prevV3 style=max-width:100%;max-height:140px;display:none;margin-bottom:8px;border-radius:8px;>" +
@@ -1521,7 +1527,30 @@ function initV3() {
     document.getElementById("micV3").onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return alert("Mic support nahi hai");const rec=new SR();rec.lang="hi-IN";rec.onresult=e=>qInp.value=e.results[0][0].transcript;rec.start();};
     document.getElementById("spkV3").onclick=()=>{if(!window.lastAnsV3)return alert("Pahale koi jawaab poochein");speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(window.lastAnsV3.replace(/[#*`$]/g,""));u.lang="hi-IN";speechSynthesis.speak(u);};
     document.getElementById("quizV3").onclick=async()=>{
-      const gk=localStorage.getItem("gemini_api_key");if(!gk)return alert("Pahale Teacher Tab mein Gemini Key save karein");
+      
+      const gk = localStorage.getItem("gemini_api_key") || (Array.from(document.querySelectorAll("input")).find(i=>(i.placeholder||"").includes("AIzaSy"))?.value||"").trim();
+      const grk = localStorage.getItem("groq_api_key") || (Array.from(document.querySelectorAll("input")).find(i=>(i.placeholder||"").includes("gsk_"))?.value||"").trim();
+      const ork = localStorage.getItem("openrouter_api_key") || localStorage.getItem("api_key") || (Array.from(document.querySelectorAll("input")).find(i=>(i.placeholder||"").includes("sk-or"))?.value||"").trim();
+      if(!gk && !grk && !ork) return alert("Pahale Teacher Tab mein koi bhi 1 API Key (Gemini, Groq, ya OpenRouter) daalein!");
+      const qm=document.getElementById("qModalV3");qm.style.display="block";qm.innerHTML="⏳ 5 MCQs taiyaar ho rahe hain...";
+      const txt=(document.querySelector("textarea")?.value||"Science and Maths").slice(0,3500);
+      const promptTxt="Create 5 MCQs in Hindi/Hinglish. Return ONLY JSON array: [{\"q\":\"...\",\"options\":[\"A\",\"B\",\"C\",\"D\"],\"ans\":0}]\n"+txt;
+      let raw="";
+      if(gk){
+        const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+gk,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:promptTxt}]}]})});
+        const d=await r.json(); raw=d.candidates[0].content.parts[0].text;
+      } else if(grk){
+        const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+grk,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-120b",messages:[{role:"user",content:promptTxt}]})});
+        const d=await r.json(); raw=d.choices[0].message.content;
+      } else {
+        const r=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+ork,"Content-Type":"application/json"},body:JSON.stringify({model:"nvidia/nemotron-3-nano-30b-a3b:free",messages:[{role:"user",content:promptTxt}]})});
+        const d=await r.json(); raw=d.choices[0].message.content;
+      }
+      const qs=JSON.parse(raw.replace(/```json|```/g,"").trim());
+      window._qs=qs;window._qa={};
+      qm.innerHTML=qs.map((it,i)=>"<b>"+(i+1)+". "+it.q+"</b><br>"+it.options.map((o,j)=>"<label style=display:block;margin:4px 0;><input type=radio name=q"+i+" onclick=window._qa["+i+"]="+j+"> "+o+"</label>").join("")).join("")+"<button type=button onclick=\"let s=0;window._qs.forEach((q,i)=>{if(window._qa[i]===q.ans)s++;});alert('🎉 Score: '+s+' / 5');\" style=background:#16a34a;color:#fff;padding:10px;border:none;border-radius:8px;width:100%;margin-top:8px;font-weight:bold;>Submit & Score</button>";
+      return;
+    
       const qm=document.getElementById("qModalV3");qm.style.display="block";qm.innerHTML="⏳ 5 MCQs taiyaar ho rahe hain...";
       const txt=(document.querySelector("textarea")?.value||"Science and Maths").slice(0,3500);
       const res=await fetch("https://googleapis.com"+gk,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:'Create 5 MCQs in Hindi/Hinglish. Return ONLY JSON array: [{"q":"...","options":["A","B","C","D"],"ans":0}]\n'+txt}]}]})});
@@ -1531,7 +1560,7 @@ function initV3() {
     };
   }
 }
-setTimeout(initV3, 300); setTimeout(initV3, 1200);
+setTimeout(initV3, 300); setTimeout(initV3, 1200); setInterval(initV3, 1000);
 document.addEventListener("click", e=>{
   if(e.target && e.target.textContent && e.target.textContent.includes("Teacher Upload Notes")){
     const pin=localStorage.getItem("classai_teacher_pin");
@@ -1585,5 +1614,157 @@ window.fetch=async function(u,o){
 };
 </script>
 
+<!-- V3_START -->
+<script src="https://jsdelivr.net"></script>
+<link rel="stylesheet" href="https://jsdelivr.net">
+<script src="https://jsdelivr.net"></script>
+<script src="https://jsdelivr.net"></script>
+<script>
+function initV3() {
+    document.querySelectorAll("input").forEach(el => {
+      if ((el.placeholder||"").includes("AIzaSy")) {
+        el.value = localStorage.getItem("gemini_api_key") || el.value;
+        el.addEventListener("input", () => localStorage.setItem("gemini_api_key", el.value.trim()));
+      }
+      if ((el.placeholder||"").includes("gsk_")) {
+        el.value = localStorage.getItem("groq_api_key") || el.value;
+        el.addEventListener("input", () => localStorage.setItem("groq_api_key", el.value.trim()));
+      }
+    });
+    
+  if (window.mermaid) mermaid.initialize({ startOnLoad: false });
+  const orInp = Array.from(document.querySelectorAll("input,textarea")).find(i => (i.placeholder||"").includes("sk-or") || i.type === "password");
+  if (false) {
+    const box = document.createElement("div"); box.id = "geminiBoxV3";
+    box.style.cssText = "background:#ecfdf5;border:2px solid #10b981;padding:12px;border-radius:10px;margin:12px 0;";
+    box.innerHTML = "<b style=color:#065f46;>⚡ 1. Google Gemini API Key (Priority 1 - Fast Free):</b><br>" +
+      "<input type=password id=gKeyV3 placeholder=AIzaSy... style=width:100%;padding:10px;margin:6px 0;border-radius:8px;border:1px solid #10b981;>" +
+      "<select id=gModV3 style=width:100%;padding:10px;margin-bottom:8px;border-radius:8px;>" +
+      "<option value=gemini-2.5-flash>Gemini 2.5 Flash (Fast + Vision + Diagrams)</option>" +
+      "<option value=gemini-3.5-flash>Gemini 3.5 Flash (Latest Fast)</option>" +
+      "<option value=gemini-3-flash-preview>Gemini 3 Flash</option>" +
+      "<option value=gemini-2.0-flash>Gemini 2.0 Flash</option></select>" +
+      "<b style=color:#1e40af;>🚀 2. Groq API Key (Priority 2 - Super Fast Backup):</b><br>" +
+      "<input type=password id=grKeyV3 placeholder=gsk_... style=width:100%;padding:10px;margin:6px 0;border-radius:8px;border:1px solid #3b82f6;>" +
+      "<select id=grModV3 style=width:100%;padding:10px;margin-bottom:8px;border-radius:8px;>" +
+      "<option value=openai/gpt-oss-120b>GPT-OSS 120B (Groq Free)</option>" +
+      "<option value=qwen/qwen3.8-27b>Qwen 3.8 27B (Maths/Science)</option></select>" +
+      "<button type=button id=pinBtnV3 style=width:100%;padding:10px;background:#065f46;color:#fff;border:none;border-radius:8px;font-weight:bold;>🔑 Teacher PIN Set / Change Karein</button>";
+    orInp.parentNode.insertBefore(box, orInp);
+    ["gemini_api_key:gKeyV3","gemini_model:gModV3","groq_api_key:grKeyV3","groq_model:grModV3"].forEach(p=>{
+      const [k,id]=p.split(":"); const el=document.getElementById(id);
+      if(localStorage.getItem(k)) el.value=localStorage.getItem(k);
+      el.onchange=e=>localStorage.setItem(k,e.target.value.trim());
+    });
+    document.getElementById("pinBtnV3").onclick=()=>{const np=prompt("Teacher PIN daalein (jitna man utna lamba):");if(np&&np.trim()){localStorage.setItem("classai_teacher_pin",np.trim());alert("✅ PIN Saved!");}};
+  }
+  const askBtn = Array.from(document.querySelectorAll("button")).find(b => (b.textContent||"").includes("Jawaab Poochein")); const qInp = askBtn ? askBtn.parentNode.querySelector("input,textarea") : null;
+  if (qInp && !document.getElementById("toolsV3")) {
+    const tb = document.createElement("div"); tb.id = "toolsV3"; tb.style.margin = "10px 0";
+    tb.innerHTML = "<img id=prevV3 style=max-width:100%;max-height:140px;display:none;margin-bottom:8px;border-radius:8px;>" +
+      "<input type=file id=camV3 accept=image/* capture=environment style=display:none;>" +
+      "<input type=file id=galV3 accept=image/* style=display:none;>" +
+      "<div style=display:flex;gap:6px;flex-wrap:wrap;>" +
+      "<button type=button onclick=document.getElementById('camV3').click() style=flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;>📷 Camera</button>" +
+      "<button type=button onclick=document.getElementById('galV3').click() style=flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;>🖼️ Photo</button>" +
+      "<button type=button id=micV3 style=flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;>🎤 Mic</button>" +
+      "<button type=button id=spkV3 style=flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;>🔊 Listen</button>" +
+      "<button type=button id=quizV3 style=width:100%;padding:10px;margin-top:6px;background:#2563eb;color:#fff;border:none;border-radius:8px;font-weight:bold;>📝 Student 5-MCQ Live Test</button></div>" +
+      "<div id=qModalV3 style=display:none;padding:12px;border:2px solid #2563eb;border-radius:10px;margin-top:8px;background:#f8fafc;></div>";
+    qInp.parentNode.insertBefore(tb, qInp);
+    const loadImg=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{window.sImgV3=ev.target.result;const p=document.getElementById("prevV3");p.src=ev.target.result;p.style.display="block";};r.readAsDataURL(f);};
+    document.getElementById("camV3").onchange=loadImg; document.getElementById("galV3").onchange=loadImg;
+    document.getElementById("micV3").onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return alert("Mic support nahi hai");const rec=new SR();rec.lang="hi-IN";rec.onresult=e=>qInp.value=e.results[0][0].transcript;rec.start();};
+    document.getElementById("spkV3").onclick=()=>{if(!window.lastAnsV3)return alert("Pahale koi jawaab poochein");speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(window.lastAnsV3.replace(/[#*`$]/g,""));u.lang="hi-IN";speechSynthesis.speak(u);};
+    document.getElementById("quizV3").onclick=async()=>{
+      
+      const gk = localStorage.getItem("gemini_api_key") || (Array.from(document.querySelectorAll("input")).find(i=>(i.placeholder||"").includes("AIzaSy"))?.value||"").trim();
+      const grk = localStorage.getItem("groq_api_key") || (Array.from(document.querySelectorAll("input")).find(i=>(i.placeholder||"").includes("gsk_"))?.value||"").trim();
+      const ork = localStorage.getItem("openrouter_api_key") || localStorage.getItem("api_key") || (Array.from(document.querySelectorAll("input")).find(i=>(i.placeholder||"").includes("sk-or"))?.value||"").trim();
+      if(!gk && !grk && !ork) return alert("Pahale Teacher Tab mein koi bhi 1 API Key (Gemini, Groq, ya OpenRouter) daalein!");
+      const qm=document.getElementById("qModalV3");qm.style.display="block";qm.innerHTML="⏳ 5 MCQs taiyaar ho rahe hain...";
+      const txt=(document.querySelector("textarea")?.value||"Science and Maths").slice(0,3500);
+      const promptTxt="Create 5 MCQs in Hindi/Hinglish. Return ONLY JSON array: [{\"q\":\"...\",\"options\":[\"A\",\"B\",\"C\",\"D\"],\"ans\":0}]\n"+txt;
+      let raw="";
+      if(gk){
+        const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+gk,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:promptTxt}]}]})});
+        const d=await r.json(); raw=d.candidates[0].content.parts[0].text;
+      } else if(grk){
+        const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+grk,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-120b",messages:[{role:"user",content:promptTxt}]})});
+        const d=await r.json(); raw=d.choices[0].message.content;
+      } else {
+        const r=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+ork,"Content-Type":"application/json"},body:JSON.stringify({model:"nvidia/nemotron-3-nano-30b-a3b:free",messages:[{role:"user",content:promptTxt}]})});
+        const d=await r.json(); raw=d.choices[0].message.content;
+      }
+      const qs=JSON.parse(raw.replace(/```json|```/g,"").trim());
+      window._qs=qs;window._qa={};
+      qm.innerHTML=qs.map((it,i)=>"<b>"+(i+1)+". "+it.q+"</b><br>"+it.options.map((o,j)=>"<label style=display:block;margin:4px 0;><input type=radio name=q"+i+" onclick=window._qa["+i+"]="+j+"> "+o+"</label>").join("")).join("")+"<button type=button onclick=\"let s=0;window._qs.forEach((q,i)=>{if(window._qa[i]===q.ans)s++;});alert('🎉 Score: '+s+' / 5');\" style=background:#16a34a;color:#fff;padding:10px;border:none;border-radius:8px;width:100%;margin-top:8px;font-weight:bold;>Submit & Score</button>";
+      return;
+    
+      const qm=document.getElementById("qModalV3");qm.style.display="block";qm.innerHTML="⏳ 5 MCQs taiyaar ho rahe hain...";
+      const txt=(document.querySelector("textarea")?.value||"Science and Maths").slice(0,3500);
+      const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+gk,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:'Create 5 MCQs in Hindi/Hinglish. Return ONLY JSON array: [{"q":"...","options":["A","B","C","D"],"ans":0}]
+'+txt}]}]})});
+      const d=await res.json();const qs=JSON.parse(d.candidates[0].content.parts[0].text.replace(/```json|```/g,"").trim());
+      window._qs=qs;window._qa={};
+      qm.innerHTML=qs.map((it,i)=>"<b>"+(i+1)+". "+it.q+"</b><br>"+it.options.map((o,j)=>"<label style=display:block;margin:4px 0;><input type=radio name=q"+i+" onclick=window._qa["+i+"]="+j+"> "+o+"</label>").join("")).join("")+"<button type=button onclick="let s=0;window._qs.forEach((q,i)=>{if(window._qa[i]===q.ans)s++;});alert('🎉 Score: '+s+' / 5');" style=background:#16a34a;color:#fff;padding:10px;border:none;border-radius:8px;width:100%;margin-top:8px;font-weight:bold;>Submit & Score</button>";
+    };
+  }
+}
+setTimeout(initV3, 300); setTimeout(initV3, 1200); setInterval(initV3, 1000);
+document.addEventListener("click", e=>{
+  if(e.target && e.target.textContent && e.target.textContent.includes("Teacher Upload Notes")){
+    const pin=localStorage.getItem("classai_teacher_pin");
+    if(pin && !sessionStorage.getItem("t_ok")){
+      const inp=prompt("Teacher Tab kholne ke liye PIN / Password daalein:");
+      if(inp===pin) sessionStorage.setItem("t_ok","1");
+      else{e.stopImmediatePropagation();if(inp!==null)alert("❌ Galat PIN!");}
+    }
+  }
+}, true);
+const _f=window.fetch;
+window.fetch=async function(u,o){
+  if(typeof u==="string" && u.includes("openrouter.ai/api/v1/chat/completions") && o && o.body){
+    try{
+      const b=JSON.parse(o.body);
+      const q=(b.messages||[]).map(m=>typeof m.content==="string"?m.content:"").join("
+").trim();
+      const cc=(document.querySelector("input[value*=CLASS]")?.value||"CLASS30").trim().toUpperCase();
+      if(!window.sImgV3 && typeof supabase!=="undefined" && supabase && q){
+        const sq=q.slice(-250).toLowerCase();
+        const {data}=await supabase.from("qa_cache").select("answer").eq("class_code",cc).eq("question",sq).limit(1);
+        if(data&&data.length){window.lastAnsV3=data[0].answer;return new Response(JSON.stringify({choices:[{message:{content:"⚡ [Saved Answer - 0 Token]\n\n"+data[0].answer}}]}),{status:200,headers:{"Content-Type":"application/json"}});}
+      }
+      const gk=localStorage.getItem("gemini_api_key");
+      const gm=localStorage.getItem("gemini_model")||"gemini-2.5-flash";
+      if(gk){
+        const parts=[{text:q+"
+[Use LaTeX $...$ for maths, ```mermaid``` for diagrams, ```chartjs``` JSON for graphs]"}];
+        if(window.sImgV3) parts.push({inline_data:{mime_type:"image/jpeg",data:window.sImgV3.split(",")[1]}});
+        const gr=await _f("https://generativelanguage.googleapis.com/v1beta/models/"+gm+":generateContent?key="+gk,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts}]})});
+        if(gr.ok){
+          const gd=await gr.json();const ans=gd.candidates[0].content.parts[0].text;
+          window.lastAnsV3=ans;window.sImgV3=null;const p=document.getElementById("prevV3");if(p)p.style.display="none";
+          if(typeof supabase!=="undefined"&&supabase&&q) supabase.from("qa_cache").insert([{class_code:cc,question:q.slice(-250).toLowerCase(),answer:ans}]).then(()=>{});
+          setTimeout(()=>{if(window.renderMathInElement)renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});if(window.mermaid)mermaid.run().catch(()=>{});},400);
+          return new Response(JSON.stringify({choices:[{message:{content:"🚀 [Google "+gm+"]\n\n"+ans}}]}),{status:200,headers:{"Content-Type":"application/json"}});
+        }
+      }
+      const grk=localStorage.getItem("groq_api_key");
+      const grm=localStorage.getItem("groq_model")||"openai/gpt-oss-120b";
+      if(grk && !window.sImgV3){
+        const r2=await _f("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+grk,"Content-Type":"application/json"},body:JSON.stringify({model:grm,messages:[{role:"user",content:q}]})});
+        if(r2.ok){
+          const d2=await r2.json();const ans=d2.choices[0].message.content;window.lastAnsV3=ans;
+          if(typeof supabase!=="undefined"&&supabase&&q) supabase.from("qa_cache").insert([{class_code:cc,question:q.slice(-250).toLowerCase(),answer:ans}]).then(()=>{});
+          return new Response(JSON.stringify({choices:[{message:{content:"⚡ [Groq Fast]\n\n"+ans}}]}),{status:200,headers:{"Content-Type":"application/json"}});
+        }
+      }
+    }catch(e){}
+  }
+  return _f.apply(this,arguments);
+};
+</script>
+<!-- V3_END -->
 </body>
 </html>
