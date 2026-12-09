@@ -55,6 +55,14 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
 .inline-status.info{background:#dbeafe;color:#1e40af;display:block}
 .inline-status.warning{background:#fef3c7;color:#92400e;display:block}
 </style>
+<script src="https://cloudflare.com"></script>
+<script src="https://jsdelivr.net"></script>
+<link rel="stylesheet" href="https://jsdelivr.net">
+<script src="https://jsdelivr.net"></script>
+<script src="https://jsdelivr.net"></script>
+<script src="https://jsdelivr.net"></script>
+<script src="https://jsdelivr.net"></script>
+
 </head>
 <body>
 <header><h1>ClassAI Live Group</h1><span id="liveBadge" class="status-badge status-warning">No Class Code Joined</span></header>
@@ -88,7 +96,27 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
     <p style="font-size:12px;color:#64748b;margin-top:6px">Opens OpenRouter consent → auto-saves your API key & model to this Class Code</p>
 
     <label>Or Enter OpenRouter API Key Manually (sk-or-v1-...):</label>
-    <input id="apiKey" type="password" placeholder="sk-or-v1-...">
+    <div style="background:#ecfdf5;border:1px solid #10b981;padding:12px;border-radius:10px;margin-bottom:12px;">
+  <label style="font-weight:bold;color:#065f46;display:block;">⚡ 1. Google Gemini API Key (Priority 1 - Fast + Vision):</label>
+  <input type="password" id="geminiApiKeyInput" placeholder="AIzaSy... (Pahale isse jawaab milega)" onchange="localStorage.setItem('gemini_api_key', this.value.trim())" style="width:100%;padding:10px;border-radius:8px;border:1px solid #a7f3d0;margin:6px 0;">
+  <select id="geminiModelSelect" onchange="localStorage.setItem('gemini_model', this.value)" style="width:100%;padding:10px;border-radius:8px;border:1px solid #a7f3d0;margin-bottom:10px;">
+    <option value="gemini-3.5-flash">Gemini 3.5 Flash (Latest Fast + Vision + Diagrams)</option>
+    <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Ultra Fast Free)</option>
+    <option value="gemini-3-flash-preview">Gemini 3 Flash (Smart Reasoning)</option>
+    <option value="gemini-2.0-flash">Gemini 2.0 Flash (Backup)</option>
+  </select>
+
+  <label style="font-weight:bold;color:#1e40af;display:block;">🚀 2. Groq API Key (Priority 2 - Super Fast Backup):</label>
+  <input type="password" id="groqApiKeyInput" placeholder="gsk_... (Optional: Gemini khatam hone par chalega)" onchange="localStorage.setItem('groq_api_key', this.value.trim())" style="width:100%;padding:10px;border-radius:8px;border:1px solid #93c5fd;margin:6px 0;">
+  <select id="groqModelSelect" onchange="localStorage.setItem('groq_model', this.value)" style="width:100%;padding:10px;border-radius:8px;border:1px solid #93c5fd;margin-bottom:10px;">
+    <option value="openai/gpt-oss-120b">GPT-OSS 120B (Groq Free Fast)</option>
+    <option value="qwen/qwen3.8-27b">Qwen 3.8 27B (Groq Free Maths/Science)</option>
+    <option value="openai/gpt-oss-20b">GPT-OSS 20B (Ultra Fast)</option>
+  </select>
+
+  <button type="button" onclick="const np=prompt('Naya Teacher PIN/Password daalein (jitna man utna lamba):'); if(np && np.trim()){localStorage.setItem('classai_teacher_pin', np.trim()); alert('✅ Naya PIN save ho gaya!');}" style="width:100%;padding:9px;border-radius:8px;border:1px solid #059669;background:white;color:#065f46;font-weight:bold;">🔑 Teacher PIN / Password Change Karein</button>
+</div>
+<input id="apiKey" type="password" placeholder="sk-or-v1-...">
     <div id="keyStatus" style="font-size:12px;margin:-6px 0 12px;"></div>
 
     <label>Select AI Model (Free):</label>
@@ -1255,6 +1283,190 @@ function refreshReport() {
 initializeApp();
 
 </script>
+<script>
+(function() {
+  window.studentUploadedImage = null;
+  window.pdfPageDiagrams = [];
+  window.lastSpokenAnswer = "";
+
+  window.addEventListener("DOMContentLoaded", () => {
+    ["gemini_api_key:geminiApiKeyInput","gemini_model:geminiModelSelect","groq_api_key:groqApiKeyInput","groq_model:groqModelSelect"].forEach(pair => {
+      const [k, id] = pair.split(":"); const v = localStorage.getItem(k);
+      if (v && document.getElementById(id)) document.getElementById(id).value = v;
+    });
+    if (window.mermaid) mermaid.initialize({ startOnLoad: false });
+  });
+
+  document.addEventListener("click", function(e) {
+    const btn = e.target.closest("button, div, span");
+    if (btn && btn.textContent && btn.textContent.includes("Teacher Upload Notes")) {
+      const savedPin = localStorage.getItem("classai_teacher_pin");
+      if (!savedPin) {
+        const p = prompt("Suraksha ke liye apna Teacher PIN / Password set karein (jitna man utna lamba):");
+        if (p && p.trim().length > 0) { localStorage.setItem("classai_teacher_pin", p.trim()); sessionStorage.setItem("teacher_unlocked", "1"); alert("✅ Teacher PIN set ho gaya!"); }
+        else { e.stopImmediatePropagation(); }
+      } else if (!sessionStorage.getItem("teacher_unlocked")) {
+        const entered = prompt("Teacher Tab kholne ke liye apna PIN / Password daalein:");
+        if (entered === savedPin) { sessionStorage.setItem("teacher_unlocked", "1"); }
+        else { e.stopImmediatePropagation(); if (entered !== null) alert("❌ Galat PIN!"); }
+      }
+    }
+  }, true);
+
+  document.addEventListener("change", async function(e) {
+    if (e.target && e.target.type === "file" && e.target.accept && e.target.accept.includes("pdf")) {
+      const file = e.target.files[0]; if (!file || !window.pdfjsLib) return;
+      try {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cloudflare.com";
+        const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+        window.pdfPageDiagrams = [];
+        for (let i = 1; i <= Math.min(pdf.numPages, 4); i++) {
+          const page = await pdf.getPage(i); const vp = page.getViewport({ scale: 1.2 });
+          const canvas = document.createElement("canvas"); canvas.width = vp.width; canvas.height = vp.height;
+          await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+          window.pdfPageDiagrams.push(canvas.toDataURL("image/jpeg", 0.7));
+        }
+      } catch (err) {}
+    }
+  });
+
+  window.handleStudentPhoto = function(e) {
+    const file = e.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+      window.studentUploadedImage = ev.target.result;
+      const prev = document.getElementById("studentPhotoPreview"); if (prev) { prev.src = ev.target.result; prev.style.display = "block"; }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  window.startStudentVoice = function() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return alert("Browser mein Voice support nahi hai.");
+    const rec = new SR(); rec.lang = "hi-IN";
+    const b = document.getElementById("voiceMicBtn"); if (b) b.innerText = "Listening...";
+    rec.onresult = (ev) => {
+      const inp = document.querySelector("input[placeholder*='Apna sawaal']") || document.querySelector("input[type='text']:not([id*='Code'])");
+      if (inp) inp.value = ev.results[0][0].transcript; if (b) b.innerText = "🎤 Mic";
+    };
+    rec.onerror = () => { if (b) b.innerText = "🎤 Mic"; }; rec.start();
+  };
+
+  window.speakAiResponse = function() {
+    if (!window.lastSpokenAnswer) return alert("Pahale koi jawaab poochein.");
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(window.lastSpokenAnswer.replace(/[#*`$]/g, ""));
+    u.lang = "hi-IN"; window.speechSynthesis.speak(u);
+  };
+  window.launchStudentLiveQuiz = async function() {
+    const modal = document.getElementById("liveQuizModal");
+    const gk = (document.getElementById("geminiApiKeyInput")?.value || localStorage.getItem("gemini_api_key") || "").trim();
+    if (!gk) return alert("Quiz ke liye Teacher Tab mein Google Gemini API Key save karein.");
+    modal.style.display = "block"; modal.innerHTML = "5 MCQs taiyaar ho rahe hain...";
+    const notesEl = document.querySelector("textarea");
+    const context = notesEl && notesEl.value ? notesEl.value.slice(0, 4000) : "General Science and Maths";
+    const prompt = 'Create 5 MCQs in Hindi/Hinglish. Return ONLY valid JSON array: [{"q":"...","options":["A","B","C","D"],"ans":0}]
+Topic: ' + context;
+    try {
+      const res = await fetch("https://googleapis.com" + gk, {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+      });
+      const data = await res.json();
+      let txt = data.candidates[0].content.parts[0].text.replace(/```json|```/g, "").trim();
+      const qs = JSON.parse(txt); window._quizQs = qs; window._quizAns = {};
+      modal.innerHTML = "<b>5-MCQ Live Test:</b><br><br>" + qs.map((item, i) =>
+        '<div style="margin-bottom:10px;"><div><b>' + (i+1) + '. ' + item.q + '</b></div>' +
+        item.options.map((o, j) => '<label style="display:block;margin:4px 0;"><input type="radio" name="q_' + i + '" onclick="window._quizAns[' + i + ']=' + j + '"> ' + o + '</label>').join("") + '</div>'
+      ).join("") + '<button type="button" onclick="let s=0;window._quizQs.forEach((q,i)=>{if(window._quizAns[i]===q.ans)s++;});alert(\'Aapka Score: \'+s+\' / \'+window._quizQs.length);" style="background:#16a34a;color:white;border:none;padding:10px;border-radius:8px;width:100%;font-weight:bold;">Submit & Score Dekhein</button>';
+    } catch (e) { modal.innerHTML = "Quiz error: " + e.message; }
+  };
+
+  const origFetch = window.fetch;
+  window.fetch = async function(url, options) {
+    if (typeof url === "string" && url.includes("openrouter.ai/api/v1/chat/completions") && options && options.body) {
+      try {
+        const bodyObj = JSON.parse(options.body);
+        const lastUserText = (bodyObj.messages || []).map(m => typeof m.content === "string" ? m.content : "").join("
+").trim();
+        const codeInput = document.querySelector("input[value*='CLASS'], input[id*='Code']");
+        const classCode = codeInput ? codeInput.value.trim().toUpperCase() : "CLASS30";
+
+        if (!window.studentUploadedImage && typeof supabase !== "undefined" && supabase && lastUserText) {
+          const shortQ = lastUserText.slice(-300).toLowerCase();
+          const { data: cached } = await supabase.from("qa_cache").select("answer").eq("class_code", classCode).eq("question", shortQ).limit(1);
+          if (cached && cached.length > 0) {
+            window.lastSpokenAnswer = cached[0].answer; setTimeout(renderVisuals, 300);
+            return new Response(JSON.stringify({ choices: [{ message: { content: "⚡ [Saved Answer - 0 Token]
+
+" + cached[0].answer } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+          }
+        }
+
+        const enhancedPrompt = lastUserText + '
+
+[Maths equations ke liye LaTeX ($...$ ya $$...$$) use karein. Agar diagram zaroori ho toh ```mermaid ... ``` mein banayein. Agar graph zaroori ho toh ```chartjs {"type":"line","data":...} ``` mein valid JSON dein.]';
+
+        // 1. Try Google Gemini First (3.5 / 3)
+        const geminiKey = (document.getElementById("geminiApiKeyInput")?.value || localStorage.getItem("gemini_api_key") || "").trim();
+        const geminiModel = document.getElementById("geminiModelSelect")?.value || localStorage.getItem("gemini_model") || "gemini-3.5-flash";
+        if (geminiKey) {
+          const parts = [{ text: enhancedPrompt }];
+          if (window.studentUploadedImage) parts.push({ inline_data: { mime_type: "image/jpeg", data: window.studentUploadedImage.split(",")[1] } });
+          else if (window.pdfPageDiagrams?.length) window.pdfPageDiagrams.slice(0, 2).forEach(img => parts.push({ inline_data: { mime_type: "image/jpeg", data: img.split(",")[1] } }));
+
+          const gRes = await origFetch("https://googleapis.com" + geminiModel + ":generateContent?key=" + geminiKey, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts }] })
+          });
+          if (gRes.ok) {
+            const gData = await gRes.json(); const reply = gData.candidates[0].content.parts[0].text;
+            window.lastSpokenAnswer = reply; window.studentUploadedImage = null;
+            const prev = document.getElementById("studentPhotoPreview"); if (prev) prev.style.display = "none";
+            if (typeof supabase !== "undefined" && supabase && lastUserText) supabase.from("qa_cache").insert([{ class_code: classCode, question: lastUserText.slice(-300).toLowerCase(), answer: reply }]).then(()=>{});
+            setTimeout(renderVisuals, 400);
+            return new Response(JSON.stringify({ choices: [{ message: { content: "🚀 [Google " + geminiModel + "]
+
+" + reply } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+          }
+        }
+
+        // 2. Try Groq Second (Super Fast Fallback)
+        const groqKey = (document.getElementById("groqApiKeyInput")?.value || localStorage.getItem("groq_api_key") || "").trim();
+        const groqModel = document.getElementById("groqModelSelect")?.value || localStorage.getItem("groq_model") || "openai/gpt-oss-120b";
+        if (groqKey && !window.studentUploadedImage) {
+          const grRes = await origFetch("https://groq.com", {
+            method: "POST", headers: { "Authorization": "Bearer " + groqKey, "Content-Type": "application/json" },
+            body: JSON.stringify({ model: groqModel, messages: [{ role: "user", content: enhancedPrompt }] })
+          });
+          if (grRes.ok) {
+            const grData = await grRes.json(); const reply = grData.choices[0].message.content;
+            window.lastSpokenAnswer = reply;
+            if (typeof supabase !== "undefined" && supabase && lastUserText) supabase.from("qa_cache").insert([{ class_code: classCode, question: lastUserText.slice(-300).toLowerCase(), answer: reply }]).then(()=>{});
+            setTimeout(renderVisuals, 400);
+            return new Response(JSON.stringify({ choices: [{ message: { content: "⚡ [Groq Fast]
+
+" + reply } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+          }
+        }
+      } catch (err) {}
+    }
+    // 3. OpenRouter Third (Final Fallback)
+    const response = await origFetch.apply(this, arguments);
+    if (typeof url === "string" && url.includes("openrouter.ai/api/v1/chat/completions")) setTimeout(renderVisuals, 500);
+    return response;
+  };
+
+  function renderVisuals() {
+    if (window.renderMathInElement) renderMathInElement(document.body, { delimiters: [{ left: "$$", right: "$$", display: true }, { left: "$", right: "$", display: false }], throwOnError: false });
+    document.querySelectorAll("pre code.language-mermaid, code.language-mermaid").forEach(b => { const d = document.createElement("div"); d.className = "mermaid"; d.textContent = b.textContent; b.parentElement.replaceWith(d); });
+    if (window.mermaid) mermaid.run().catch(()=>{});
+    document.querySelectorAll("pre code.language-chartjs, code.language-chartjs").forEach(b => { try { const cfg = JSON.parse(b.textContent); const c = document.createElement("canvas"); b.parentElement.replaceWith(c); new Chart(c.getContext("2d"), cfg); } catch(e) {} });
+  }
+})();
+</script>
+
+
+
+<!-- V3_START -->
 <script src="https://cloudflare.com"></script>
 <script src="https://jsdelivr.net"></script>
 <link rel="stylesheet" href="https://jsdelivr.net">
@@ -1263,212 +1475,114 @@ initializeApp();
 <script src="https://jsdelivr.net"></script>
 <script src="https://jsdelivr.net"></script>
 <script>
-window.addEventListener("DOMContentLoaded", function() {
+function initV3() {
   if (window.mermaid) mermaid.initialize({ startOnLoad: false });
-  const orInp = document.querySelector('input[type="password"]');
-  if (orInp && !document.getElementById("geminiApiKeyInput")) {
-    const box = document.createElement("div");
-    box.style.cssText = "background:#ecfdf5;border:1px solid #10b981;padding:12px;border-radius:10px;margin-bottom:12px;";
-    box.innerHTML = '<label style="font-weight:bold;color:#065f46;display:block;">⚡ 1. Google Gemini Key (Priority 1 - Fast Free):</label>' +
-      '<input type="password" id="geminiApiKeyInput" placeholder="AIzaSy..." style="width:100%;padding:10px;border-radius:8px;border:1px solid #a7f3d0;margin:6px 0;">' +
-      '<select id="geminiModelSelect" style="width:100%;padding:10px;border-radius:8px;border:1px solid #a7f3d0;margin-bottom:10px;">' +
-      '<option value="gemini-2.5-flash">Gemini 2.5 Flash (Fast + Vision + Diagrams)</option>' +
-      '<option value="gemini-3.5-flash">Gemini 3.5 Flash (Latest Fast)</option>' +
-      '<option value="gemini-3-flash-preview">Gemini 3 Flash (Reasoning)</option>' +
-      '<option value="gemini-2.0-flash">Gemini 2.0 Flash (Free)</option></select>' +
-      '<label style="font-weight:bold;color:#1e40af;display:block;">🚀 2. Groq Key (Priority 2 - Fast Backup):</label>' +
-      '<input type="password" id="groqApiKeyInput" placeholder="gsk_... (Optional)" style="width:100%;padding:10px;border-radius:8px;border:1px solid #93c5fd;margin:6px 0;">' +
-      '<select id="groqModelSelect" style="width:100%;padding:10px;border-radius:8px;border:1px solid #93c5fd;margin-bottom:10px;">' +
-      '<option value="openai/gpt-oss-120b">GPT-OSS 120B (Groq Free)</option>' +
-      '<option value="qwen/qwen3.8-27b">Qwen 3.8 27B (Maths/Science)</option></select>' +
-      '<button type="button" id="changePinBtn" style="width:100%;padding:9px;border-radius:8px;border:1px solid #059669;background:white;color:#065f46;font-weight:bold;">🔑 Teacher PIN Change Karein</button>';
+  const orInp = Array.from(document.querySelectorAll("input")).find(i => (i.placeholder||"").includes("sk-or") || i.type === "password");
+  if (orInp && !document.getElementById("geminiBoxV3")) {
+    const box = document.createElement("div"); box.id = "geminiBoxV3";
+    box.style.cssText = "background:#ecfdf5;border:2px solid #10b981;padding:12px;border-radius:10px;margin:12px 0;";
+    box.innerHTML = "<b style=color:#065f46;>⚡ 1. Google Gemini API Key (Priority 1 - Fast Free):</b><br>" +
+      "<input type=password id=gKeyV3 placeholder=AIzaSy... style=width:100%;padding:10px;margin:6px 0;border-radius:8px;border:1px solid #10b981;>" +
+      "<select id=gModV3 style=width:100%;padding:10px;margin-bottom:8px;border-radius:8px;>" +
+      "<option value=gemini-2.5-flash>Gemini 2.5 Flash (Fast + Vision + Diagrams)</option>" +
+      "<option value=gemini-3.5-flash>Gemini 3.5 Flash (Latest Fast)</option>" +
+      "<option value=gemini-3-flash-preview>Gemini 3 Flash</option>" +
+      "<option value=gemini-2.0-flash>Gemini 2.0 Flash</option></select>" +
+      "<b style=color:#1e40af;>🚀 2. Groq API Key (Priority 2 - Super Fast Backup):</b><br>" +
+      "<input type=password id=grKeyV3 placeholder=gsk_... style=width:100%;padding:10px;margin:6px 0;border-radius:8px;border:1px solid #3b82f6;>" +
+      "<select id=grModV3 style=width:100%;padding:10px;margin-bottom:8px;border-radius:8px;>" +
+      "<option value=openai/gpt-oss-120b>GPT-OSS 120B (Groq Free)</option>" +
+      "<option value=qwen/qwen3.8-27b>Qwen 3.8 27B (Maths/Science)</option></select>" +
+      "<button type=button id=pinBtnV3 style=width:100%;padding:10px;background:#065f46;color:#fff;border:none;border-radius:8px;font-weight:bold;>🔑 Teacher PIN Set / Change Karein</button>";
     orInp.parentNode.insertBefore(box, orInp);
-
-    ["gemini_api_key:geminiApiKeyInput","gemini_model:geminiModelSelect","groq_api_key:groqApiKeyInput","groq_model:groqModelSelect"].forEach(p => {
-      const [k, id] = p.split(":"); const el = document.getElementById(id);
-      if (localStorage.getItem(k)) el.value = localStorage.getItem(k);
-      el.onchange = e => localStorage.setItem(k, e.target.value.trim());
+    ["gemini_api_key:gKeyV3","gemini_model:gModV3","groq_api_key:grKeyV3","groq_model:grModV3"].forEach(p=>{
+      const [k,id]=p.split(":"); const el=document.getElementById(id);
+      if(localStorage.getItem(k)) el.value=localStorage.getItem(k);
+      el.onchange=e=>localStorage.setItem(k,e.target.value.trim());
     });
-    document.getElementById("changePinBtn").onclick = () => {
-      const np = prompt("Naya Teacher PIN/Password daalein (jitna man utna lamba):");
-      if (np && np.trim()) { localStorage.setItem("classai_teacher_pin", np.trim()); alert("PIN save ho gaya!"); }
+    document.getElementById("pinBtnV3").onclick=()=>{const np=prompt("Teacher PIN daalein (jitna man utna lamba):");if(np&&np.trim()){localStorage.setItem("classai_teacher_pin",np.trim());alert("✅ PIN Saved!");}};
+  }
+  const qInp = Array.from(document.querySelectorAll("input")).find(i => (i.placeholder||"").toLowerCase().includes("sawaal"));
+  if (qInp && !document.getElementById("toolsV3")) {
+    const tb = document.createElement("div"); tb.id = "toolsV3"; tb.style.margin = "10px 0";
+    tb.innerHTML = "<img id=prevV3 style=max-width:100%;max-height:140px;display:none;margin-bottom:8px;border-radius:8px;>" +
+      "<input type=file id=camV3 accept=image/* capture=environment style=display:none;>" +
+      "<input type=file id=galV3 accept=image/* style=display:none;>" +
+      "<div style=display:flex;gap:6px;flex-wrap:wrap;>" +
+      "<button type=button onclick=document.getElementById('camV3').click() style=flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;>📷 Camera</button>" +
+      "<button type=button onclick=document.getElementById('galV3').click() style=flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;>🖼️ Photo</button>" +
+      "<button type=button id=micV3 style=flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;>🎤 Mic</button>" +
+      "<button type=button id=spkV3 style=flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;>🔊 Listen</button>" +
+      "<button type=button id=quizV3 style=width:100%;padding:10px;margin-top:6px;background:#2563eb;color:#fff;border:none;border-radius:8px;font-weight:bold;>📝 Student 5-MCQ Live Test</button></div>" +
+      "<div id=qModalV3 style=display:none;padding:12px;border:2px solid #2563eb;border-radius:10px;margin-top:8px;background:#f8fafc;></div>";
+    qInp.parentNode.insertBefore(tb, qInp);
+    const loadImg=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{window.sImgV3=ev.target.result;const p=document.getElementById("prevV3");p.src=ev.target.result;p.style.display="block";};r.readAsDataURL(f);};
+    document.getElementById("camV3").onchange=loadImg; document.getElementById("galV3").onchange=loadImg;
+    document.getElementById("micV3").onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return alert("Mic support nahi hai");const rec=new SR();rec.lang="hi-IN";rec.onresult=e=>qInp.value=e.results[0][0].transcript;rec.start();};
+    document.getElementById("spkV3").onclick=()=>{if(!window.lastAnsV3)return alert("Pahale koi jawaab poochein");speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(window.lastAnsV3.replace(/[#*`$]/g,""));u.lang="hi-IN";speechSynthesis.speak(u);};
+    document.getElementById("quizV3").onclick=async()=>{
+      const gk=localStorage.getItem("gemini_api_key");if(!gk)return alert("Pahale Teacher Tab mein Gemini Key save karein");
+      const qm=document.getElementById("qModalV3");qm.style.display="block";qm.innerHTML="⏳ 5 MCQs taiyaar ho rahe hain...";
+      const txt=(document.querySelector("textarea")?.value||"Science and Maths").slice(0,3500);
+      const res=await fetch("https://googleapis.com"+gk,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:'Create 5 MCQs in Hindi/Hinglish. Return ONLY JSON array: [{"q":"...","options":["A","B","C","D"],"ans":0}]\n'+txt}]}]})});
+      const d=await res.json();const qs=JSON.parse(d.candidates[0].content.parts[0].text.replace(/```json|```/g,"").trim());
+      window._qs=qs;window._qa={};
+      qm.innerHTML=qs.map((it,i)=>"<b>"+(i+1)+". "+it.q+"</b><br>"+it.options.map((o,j)=>"<label style=display:block;margin:4px 0;><input type=radio name=q"+i+" onclick=window._qa["+i+"]="+j+"> "+o+"</label>").join("")).join("")+"<button type=button onclick=\"let s=0;window._qs.forEach((q,i)=>{if(window._qa[i]===q.ans)s++;});alert('🎉 Score: '+s+' / 5');\" style=background:#16a34a;color:#fff;padding:10px;border:none;border-radius:8px;width:100%;margin-top:8px;font-weight:bold;>Submit & Score</button>";
     };
   }
-
-  const qInp = document.querySelector('input[placeholder*="Apna sawaal"]');
-  if (qInp && !document.getElementById("studentExtraTools")) {
-    const tools = document.createElement("div");
-    tools.id = "studentExtraTools"; tools.style.margin = "10px 0";
-    tools.innerHTML = '<img id="studentPhotoPreview" style="max-width:100%;max-height:140px;border-radius:8px;display:none;margin-bottom:8px;">' +
-      '<input type="file" id="studentCamInput" accept="image/*" capture="environment" style="display:none;">' +
-      '<input type="file" id="studentGalInput" accept="image/*" style="display:none;">' +
-      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">' +
-      '<button type="button" id="btnCam" style="flex:1;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:600;">📷 Camera</button>' +
-      '<button type="button" id="btnGal" style="flex:1;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:600;">🖼️ Photo</button>' +
-      '<button type="button" id="voiceMicBtn" style="flex:1;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:600;">🎤 Mic</button>' +
-      '<button type="button" id="btnSpeak" style="flex:1;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:600;">🔊 Listen</button>' +
-      '<button type="button" id="btnQuiz" style="width:100%;padding:9px;border-radius:8px;border:none;background:#2563eb;color:white;font-weight:700;margin-top:4px;">📝 Practice 5-MCQ Live Test</button></div>' +
-      '<div id="liveQuizModal" style="display:none;background:#f8fafc;border:2px solid #2563eb;padding:12px;border-radius:10px;margin-bottom:10px;"></div>';
-    qInp.parentNode.insertBefore(tools, qInp);
-
-    document.getElementById("btnCam").onclick = () => document.getElementById("studentCamInput").click();
-    document.getElementById("btnGal").onclick = () => document.getElementById("studentGalInput").click();
-    const handleImg = e => {
-      const f = e.target.files[0]; if (!f) return;
-      const r = new FileReader();
-      r.onload = ev => { window.studentUploadedImage = ev.target.result; const p = document.getElementById("studentPhotoPreview"); p.src = ev.target.result; p.style.display = "block"; };
-      r.readAsDataURL(f);
-    };
-    document.getElementById("studentCamInput").onchange = handleImg;
-    document.getElementById("studentGalInput").onchange = handleImg;
-
-    document.getElementById("voiceMicBtn").onclick = () => {
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) return alert("Voice support nahi hai.");
-      const rec = new SR(); rec.lang = "hi-IN";
-      document.getElementById("voiceMicBtn").innerText = "Listening...";
-      rec.onresult = ev => { qInp.value = ev.results[0][0].transcript; document.getElementById("voiceMicBtn").innerText = "🎤 Mic"; };
-      rec.onerror = () => { document.getElementById("voiceMicBtn").innerText = "🎤 Mic"; };
-      rec.start();
-    };
-
-    document.getElementById("btnSpeak").onclick = () => {
-      if (!window.lastSpokenAnswer) return alert("Pahale koi jawaab poochein.");
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(window.lastSpokenAnswer.replace(/[#*`$]/g, ""));
-      u.lang = "hi-IN"; window.speechSynthesis.speak(u);
-    };
-  }
-});
-</script>
-
-<script>
-document.addEventListener("click", function(e) {
-  const btn = e.target.closest("button, div, span");
-  if (btn && btn.textContent && btn.textContent.includes("Teacher Upload Notes")) {
-    const savedPin = localStorage.getItem("classai_teacher_pin");
-    if (!savedPin) {
-      const p = prompt("Suraksha ke liye apna Teacher PIN / Password set karein:");
-      if (p && p.trim()) { localStorage.setItem("classai_teacher_pin", p.trim()); sessionStorage.setItem("teacher_unlocked", "1"); }
-      else { e.stopImmediatePropagation(); }
-    } else if (!sessionStorage.getItem("teacher_unlocked")) {
-      const entered = prompt("Teacher Tab kholne ke liye PIN / Password daalein:");
-      if (entered === savedPin) sessionStorage.setItem("teacher_unlocked", "1");
-      else { e.stopImmediatePropagation(); if (entered !== null) alert("Galat PIN!"); }
+}
+setTimeout(initV3, 300); setTimeout(initV3, 1200);
+document.addEventListener("click", e=>{
+  if(e.target && e.target.textContent && e.target.textContent.includes("Teacher Upload Notes")){
+    const pin=localStorage.getItem("classai_teacher_pin");
+    if(pin && !sessionStorage.getItem("t_ok")){
+      const inp=prompt("Teacher Tab kholne ke liye PIN / Password daalein:");
+      if(inp===pin) sessionStorage.setItem("t_ok","1");
+      else{e.stopImmediatePropagation();if(inp!==null)alert("❌ Galat PIN!");}
     }
-  }
-  if (e.target && e.target.id === "btnQuiz") {
-    runLiveQuiz();
   }
 }, true);
 
-window.pdfPageDiagrams = [];
-document.addEventListener("change", async function(e) {
-  if (e.target && e.target.type === "file" && e.target.accept && e.target.accept.includes("pdf")) {
-    const file = e.target.files[0]; if (!file || !window.pdfjsLib) return;
-    try {
-      pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cloudflare.com";
-      const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
-      window.pdfPageDiagrams = [];
-      for (let i = 1; i <= Math.min(pdf.numPages, 4); i++) {
-        const page = await pdf.getPage(i); const vp = page.getViewport({ scale: 1.2 });
-        const canvas = document.createElement("canvas"); canvas.width = vp.width; canvas.height = vp.height;
-        await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
-        window.pdfPageDiagrams.push(canvas.toDataURL("image/jpeg", 0.7));
+const _f=window.fetch;
+window.fetch=async function(u,o){
+  if(typeof u==="string" && u.includes("openrouter.ai/api/v1/chat/completions") && o && o.body){
+    try{
+      const b=JSON.parse(o.body);
+      const q=(b.messages||[]).map(m=>typeof m.content==="string"?m.content:"").join("\n").trim();
+      const cc=(document.querySelector("input[value*=CLASS]")?.value||"CLASS30").trim().toUpperCase();
+      if(!window.sImgV3 && typeof supabase!=="undefined" && supabase && q){
+        const sq=q.slice(-250).toLowerCase();
+        const {data}=await supabase.from("qa_cache").select("answer").eq("class_code",cc).eq("question",sq).limit(1);
+        if(data&&data.length){window.lastAnsV3=data[0].answer;return new Response(JSON.stringify({choices:[{message:{content:"⚡ [Saved Answer - 0 Token]\n\n"+data[0].answer}}]}),{status:200,headers:{"Content-Type":"application/json"}});}
       }
-    } catch (err) {}
+      const gk=localStorage.getItem("gemini_api_key");
+      const gm=localStorage.getItem("gemini_model")||"gemini-2.5-flash";
+      if(gk){
+        const parts=[{text:q+"\n[Use LaTeX $...$ for maths, ```mermaid``` for diagrams, ```chartjs``` JSON for graphs]"}];
+        if(window.sImgV3) parts.push({inline_data:{mime_type:"image/jpeg",data:window.sImgV3.split(",")[1]}});
+        const gr=await _f("https://googleapis.com"+gm+":generateContent?key="+gk,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts}]})});
+        if(gr.ok){
+          const gd=await gr.json();const ans=gd.candidates[0].content.parts[0].text;
+          window.lastAnsV3=ans;window.sImgV3=null;const p=document.getElementById("prevV3");if(p)p.style.display="none";
+          if(typeof supabase!=="undefined"&&supabase&&q) supabase.from("qa_cache").insert([{class_code:cc,question:q.slice(-250).toLowerCase(),answer:ans}]).then(()=>{});
+          setTimeout(()=>{if(window.renderMathInElement)renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});if(window.mermaid)mermaid.run().catch(()=>{});},400);
+          return new Response(JSON.stringify({choices:[{message:{content:"🚀 [Google "+gm+"]\n\n"+ans}}]}),{status:200,headers:{"Content-Type":"application/json"}});
+        }
+      }
+      const grk=localStorage.getItem("groq_api_key");
+      const grm=localStorage.getItem("groq_model")||"openai/gpt-oss-120b";
+      if(grk && !window.sImgV3){
+        const r2=await _f("https://groq.com",{method:"POST",headers:{"Authorization":"Bearer "+grk,"Content-Type":"application/json"},body:JSON.stringify({model:grm,messages:[{role:"user",content:q}]})});
+        if(r2.ok){
+          const d2=await r2.json();const ans=d2.choices[0].message.content;window.lastAnsV3=ans;
+          if(typeof supabase!=="undefined"&&supabase&&q) supabase.from("qa_cache").insert([{class_code:cc,question:q.slice(-250).toLowerCase(),answer:ans}]).then(()=>{});
+          return new Response(JSON.stringify({choices:[{message:{content:"⚡ [Groq Fast]\n\n"+ans}}]}),{status:200,headers:{"Content-Type":"application/json"}});
+        }
+      }
+    }catch(e){}
   }
-});
-
-async function runLiveQuiz() {
-  const modal = document.getElementById("liveQuizModal");
-  const gk = (localStorage.getItem("gemini_api_key") || "").trim();
-  if (!gk) return alert("Teacher Tab mein Google Gemini API Key save karein.");
-  modal.style.display = "block"; modal.innerHTML = "5 MCQs taiyaar ho rahe hain...";
-  const notesEl = document.querySelector("textarea");
-  const ctx = notesEl && notesEl.value ? notesEl.value.slice(0, 4000) : "General Science and Maths";
-  try {
-    const res = await fetch("https://googleapis.com" + gk, {
-      method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({ contents: [{ parts: [{ text: 'Create 5 MCQs in Hindi/Hinglish. Return ONLY JSON array: [{"q":"...","options":["A","B","C","D"],"ans":0}]\nTopic: ' + ctx }] }] })
-    });
-    const data = await res.json();
-    const qs = JSON.parse(data.candidates[0].content.parts[0].text.replace(/```json|```/g, "").trim());
-    window._quizQs = qs; window._quizAns = {};
-    modal.innerHTML = "<b>5-MCQ Live Test:</b><br><br>" + qs.map((item, i) =>
-      '<div style="margin-bottom:10px;"><div><b>' + (i+1) + '. ' + item.q + '</b></div>' +
-      item.options.map((o, j) => '<label style="display:block;margin:4px 0;"><input type="radio" name="q_' + i + '" onclick="window._quizAns[' + i + ']=' + j + '"> ' + o + '</label>').join("") + '</div>'
-    ).join("") + '<button type="button" onclick="let s=0;window._quizQs.forEach((q,i)=>{if(window._quizAns[i]===q.ans)s++;});alert(\'Score: \'+s+\' / \'+window._quizQs.length);" style="background:#16a34a;color:white;border:none;padding:10px;border-radius:8px;width:100%;font-weight:bold;">Submit & Score</button>';
-  } catch (e) { modal.innerHTML = "Quiz error: " + e.message; }
-}
-
-const origFetch = window.fetch;
-window.fetch = async function(url, options) {
-  if (typeof url === "string" && url.includes("openrouter.ai/api/v1/chat/completions") && options && options.body) {
-    try {
-      const bodyObj = JSON.parse(options.body);
-      const lastUserText = (bodyObj.messages || []).map(m => typeof m.content === "string" ? m.content : "").join("\n").trim();
-      const codeInput = document.querySelector("input[value*='CLASS'], input[id*='Code']");
-      const classCode = codeInput ? codeInput.value.trim().toUpperCase() : "CLASS30";
-
-      if (!window.studentUploadedImage && typeof supabase !== "undefined" && supabase && lastUserText) {
-        const shortQ = lastUserText.slice(-300).toLowerCase();
-        const { data: cached } = await supabase.from("qa_cache").select("answer").eq("class_code", classCode).eq("question", shortQ).limit(1);
-        if (cached && cached.length > 0) {
-          window.lastSpokenAnswer = cached[0].answer; setTimeout(renderVisuals, 300);
-          return new Response(JSON.stringify({ choices: [{ message: { content: "⚡ [Saved Answer - 0 Token]\n\n" + cached[0].answer } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
-        }
-      }
-
-      const enhancedPrompt = lastUserText + '\n\n[Maths ke liye LaTeX ($...$ ya $$...$$) use karein. Diagram ke liye ```mermaid ... ``` aur Graph ke liye ```chartjs {"type":"line","data":...} ``` JSON dein.]';
-      const geminiKey = (localStorage.getItem("gemini_api_key") || "").trim();
-      const geminiModel = localStorage.getItem("gemini_model") || "gemini-2.5-flash";
-      if (geminiKey) {
-        const parts = [{ text: enhancedPrompt }];
-        if (window.studentUploadedImage) parts.push({ inline_data: { mime_type: "image/jpeg", data: window.studentUploadedImage.split(",")[1] } });
-        else if (window.pdfPageDiagrams.length) window.pdfPageDiagrams.slice(0, 2).forEach(img => parts.push({ inline_data: { mime_type: "image/jpeg", data: img.split(",")[1] } }));
-
-        const gRes = await origFetch("https://googleapis.com" + geminiModel + ":generateContent?key=" + geminiKey, {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts }] })
-        });
-        if (gRes.ok) {
-          const gData = await gRes.json(); const reply = gData.candidates[0].content.parts[0].text;
-          window.lastSpokenAnswer = reply; window.studentUploadedImage = null;
-          const prev = document.getElementById("studentPhotoPreview"); if (prev) prev.style.display = "none";
-          if (typeof supabase !== "undefined" && supabase && lastUserText) supabase.from("qa_cache").insert([{ class_code: classCode, question: lastUserText.slice(-300).toLowerCase(), answer: reply }]).then(()=>{});
-          setTimeout(renderVisuals, 400);
-          return new Response(JSON.stringify({ choices: [{ message: { content: "🚀 [Google " + geminiModel + "]\n\n" + reply } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
-        }
-      }
-
-      const groqKey = (localStorage.getItem("groq_api_key") || "").trim();
-      const groqModel = localStorage.getItem("groq_model") || "openai/gpt-oss-120b";
-      if (groqKey && !window.studentUploadedImage) {
-        const grRes = await origFetch("https://groq.com", {
-          method: "POST", headers: { "Authorization": "Bearer " + groqKey, "Content-Type": "application/json" },
-          body: JSON.stringify({ model: groqModel, messages: [{ role: "user", content: enhancedPrompt }] })
-        });
-        if (grRes.ok) {
-          const grData = await grRes.json(); const reply = grData.choices[0].message.content;
-          window.lastSpokenAnswer = reply;
-          if (typeof supabase !== "undefined" && supabase && lastUserText) supabase.from("qa_cache").insert([{ class_code: classCode, question: lastUserText.slice(-300).toLowerCase(), answer: reply }]).then(()=>{});
-          setTimeout(renderVisuals, 400);
-          return new Response(JSON.stringify({ choices: [{ message: { content: "⚡ [Groq Fast]\n\n" + reply } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
-        }
-      }
-    } catch (err) {}
-  }
-  const response = await origFetch.apply(this, arguments);
-  if (typeof url === "string" && url.includes("openrouter.ai/api/v1/chat/completions")) setTimeout(renderVisuals, 500);
-  return response;
+  return _f.apply(this,arguments);
 };
-
-function renderVisuals() {
-  if (window.renderMathInElement) renderMathInElement(document.body, { delimiters: [{ left: "$$", right: "$$", display: true }, { left: "$", right: "$", display: false }], throwOnError: false });
-  document.querySelectorAll("pre code.language-mermaid, code.language-mermaid").forEach(b => { const d = document.createElement("div"); d.className = "mermaid"; d.textContent = b.textContent; b.parentElement.replaceWith(d); });
-  if (window.mermaid) mermaid.run().catch(()=>{});
-  document.querySelectorAll("pre code.language-chartjs, code.language-chartjs").forEach(b => { try { const cfg = JSON.parse(b.textContent); const c = document.createElement("canvas"); b.parentElement.replaceWith(c); new Chart(c.getContext("2d"), cfg); } catch(e) {} });
-}
 </script>
 
 </body>
