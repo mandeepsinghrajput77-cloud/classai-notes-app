@@ -54,18 +54,21 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
 .inline-status.error{background:#fee2e2;color:#991b1b;display:block}
 .inline-status.info{background:#dbeafe;color:#1e40af;display:block}
 .inline-status.warning{background:#fef3c7;color:#92400e;display:block}
+.live-opt{display:flex;align-items:center;gap:8px;margin:4px 0;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer}
+.live-opt.correct{background:#dcfce7;border-color:#22c55e}
+.live-opt.incorrect{background:#fee2e2;border-color:#ef4444}
+.live-opt input{margin:0;width:auto}
 </style>
-<script src="https://cloudflare.com"></script>
-<script src="https://jsdelivr.net"></script>
-<link rel="stylesheet" href="https://jsdelivr.net">
-<script src="https://jsdelivr.net"></script>
-<script src="https://jsdelivr.net"></script>
-<script src="https://jsdelivr.net"></script>
-<script src="https://jsdelivr.net"></script>
-
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
 <header><h1>ClassAI Live Group</h1><span id="liveBadge" class="status-badge status-warning">No Class Code Joined</span></header>
+<div id="expiryBanner" style="display:none;background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:12px;border-radius:10px;margin:10px;text-align:center;font-size:14px;font-weight:600"></div>
 <div class="tabs">
   <button class="tab active" id="tStudent" onclick="showTab('s')">Student Doubt Chat</button>
   <button class="tab" id="tTeacher" onclick="showTab('t')">Teacher Upload Notes</button>
@@ -83,11 +86,22 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
     <input id="qInput" placeholder="Apna sawal likhein...">
     <button class="btn" id="askBtn">AI se Jawaab Poochein →</button>
   </div>
+
+  <!-- Quiz Score History (saved to Supabase with localStorage fallback) -->
+  <div class="card">
+    <h3 style="margin-bottom:8px;color:#166534">📜 Quiz Score History</h3>
+    <div class="row" style="flex-wrap:wrap;align-items:center">
+      <input type="date" id="quizDateFilter" onchange="renderQuizHistory()" style="flex:1;min-width:140px;padding:10px;border-radius:8px;border:1px solid #cbd5e1;margin-bottom:6px">
+      <button class="btn btn-secondary" style="width:auto;padding:0 14px;margin-bottom:6px" onclick="renderQuizHistory()">🔍 Filter by Date</button>
+      <button class="btn btn-danger" style="width:auto;padding:0 14px;font-size:13px;margin-bottom:6px" onclick="clearQuizHistory()">🗑️ Clear History</button>
+    </div>
+    <div id="quizHistoryList" style="font-size:13px"></div>
+  </div>
 </div>
 <div class="box" id="teacherView" style="display:none">
   <div class="card">
     <label>Class Group Code Banayein / Chunein:</label>
-    <input id="tClassCode" oninput="checkGroupAvail()" placeholder="e.g., CLASS10" style="text-transform:uppercase;font-weight:700">
+    <div class="row"><input id="tClassCode" oninput="checkGroupAvail()" placeholder="e.g., CLASS10" style="text-transform:uppercase;font-weight:700"><button type="button" class="btn btn-danger" onclick="deleteClass()">🗑️ Delete Class</button></div>
     <div id="codeStatus" style="font-size:13px;font-weight:600;margin:-6px 0 12px;"></div>
 
     <!-- OpenRouter OAuth PKCE Button -->
@@ -95,13 +109,13 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
     <a id="oauthBtn" class="oauth-btn" href="#" onclick="initOAuth(event)">🔐 Connect OpenRouter Account (Auto-saves API Key)</a>
     <p style="font-size:12px;color:#64748b;margin-top:6px">Opens OpenRouter consent → auto-saves your API key & model to this Class Code</p>
 
-    <label>Or Enter OpenRouter API Key Manually (sk-or-v1-...):</label>
+    <label>Or Enter API Keys Manually (synced to Supabase for all students):</label>
     <div style="background:#ecfdf5;border:1px solid #10b981;padding:12px;border-radius:10px;margin-bottom:12px;">
   <label style="font-weight:bold;color:#065f46;display:block;">⚡ 1. Google Gemini API Key (Priority 1 - Fast + Vision):</label>
   <input type="password" id="geminiApiKeyInput" placeholder="AIzaSy... (Pahale isse jawaab milega)" onchange="localStorage.setItem('gemini_api_key', this.value.trim())" style="width:100%;padding:10px;border-radius:8px;border:1px solid #a7f3d0;margin:6px 0;">
   <select id="geminiModelSelect" onchange="localStorage.setItem('gemini_model', this.value)" style="width:100%;padding:10px;border-radius:8px;border:1px solid #a7f3d0;margin-bottom:10px;">
-    <option value="gemini-3.5-flash">Gemini 3.5 Flash (Latest Fast + Vision + Diagrams)</option>
-    <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Ultra Fast Free)</option>
+    <option value="gemini-2.5-flash">Gemini 2.5 Flash (Fast + Vision + Diagrams)</option>
+    <option value="gemini-3.5-flash">Gemini 3.5 Flash (Latest Fast)</option>
     <option value="gemini-3-flash-preview">Gemini 3 Flash (Smart Reasoning)</option>
     <option value="gemini-2.0-flash">Gemini 2.0 Flash (Backup)</option>
   </select>
@@ -114,33 +128,39 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
     <option value="openai/gpt-oss-20b">GPT-OSS 20B (Ultra Fast)</option>
   </select>
 
+  <label style="font-weight:bold;color:#475569;display:block;">🌐 3. OpenRouter API Key (Priority 3 - Final Fallback):</label>
+  <input type="password" id="apiKey" placeholder="sk-or-v1-..." onchange="localStorage.setItem('or_key', this.value.trim())" style="width:100%;padding:10px;border-radius:8px;border:1px solid #cbd5e1;margin:6px 0;">
+  <div id="keyStatus" style="font-size:12px;margin:-6px 0 12px;"></div>
+
   <button type="button" onclick="const np=prompt('Naya Teacher PIN/Password daalein (jitna man utna lamba):'); if(np && np.trim()){localStorage.setItem('classai_teacher_pin', np.trim()); alert('✅ Naya PIN save ho gaya!');}" style="width:100%;padding:9px;border-radius:8px;border:1px solid #059669;background:white;color:#065f46;font-weight:bold;">🔑 Teacher PIN / Password Change Karein</button>
 </div>
-<input id="apiKey" type="password" placeholder="sk-or-v1-...">
-    <div id="keyStatus" style="font-size:12px;margin:-6px 0 12px;"></div>
 
-    <label>Select AI Model (Free):</label>
+    <label>Select AI Model (Free - OpenRouter):</label>
     <select id="aiModel" style="width:100%;padding:12px;margin:6px 0 14px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-size:15px;" onchange="localStorage.setItem('saved_ai_model', this.value)">
-      <option value="openrouter/free">NVIDIA Nemotron 3 Nano 30B (Fast & Free)</option>
+      <option value="openrouter/free">NVIDIA Nemotron 3 Nano 30B (Fast &amp; Free)</option>
       <option value="nvidia/nemotron-3-ultra-550b-a55b:free">NVIDIA Nemotron 3 Ultra 550B (Free)</option>
       <option value="openrouter/free">OpenRouter Auto Best (Free)</option>
       <option value="openrouter/free">Meta Llama 3.3 70B (Free)</option>
       <option value="google/gemma-3-27b-it:free">Google Gemma 3 27B (Free)</option>
     </select>
 
-    <button class="btn btn-success" onclick="saveClassSettings()" style="margin-bottom:14px">💾 Save Settings to Class Code (API Key + Model)</button>
+    <label>Class Expiry Date (optional - students see a renewal reminder after this date):</label>
+    <input id="classExpiryDate" type="date">
+    <button class="btn btn-success" onclick="saveClassSettings()" style="margin-bottom:14px">💾 Save Settings to Class Code (All Keys + Model)</button>
     <p id="settingsStatus" style="font-size:12px;margin:-6px 0 12px;"></p>
 
     <label>New Chapter / PDF Title</label>
-    <input id="cName" placeholder="e.g., Chapter 2 - Acids & Bases">
+    <input id="cName" placeholder="e.g., Chapter 2 - Acids &amp; Bases">
     <label>Upload Notes PDF (up to 50MB):</label>
     <input id="pdfFile" type="file" accept=".pdf">
+    <label>Google Drive PDF Link (optional):</label>
+    <input id="drivePdfLink" placeholder="https://drive.google.com/file/d/FILE_ID/view?usp=sharing">
     <div id="pdfProgress" class="progress-bar" style="display:none"><div class="progress-fill" id="pdfProgressFill" style="width:0%"></div></div>
     <p id="pdfStatus" style="font-size:12px;color:#64748b;margin:-8px 0 12px;"></p>
 
     <label>Notes Content:</label>
     <textarea id="notesText" rows="5"></textarea>
-    <button class="btn" id="saveNotes">☁️ Upload & Publish to Class Code</button>
+    <button class="btn" id="saveNotes">☁️ Upload &amp; Publish to Class Code</button>
     <div id="uploadStatus" class="inline-status"></div>
   </div>
 
@@ -151,7 +171,7 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
       <select id="quizChapter" style="flex:1;padding:12px;margin-bottom:0" onchange="loadQuizChapter()">
         <option value="">Select Chapter for Quiz</option>
       </select>
-      <button class="btn btn-secondary" style="width:auto;padding:0 18px" onclick="generateQuiz()">Generate 5 MCQs + 3 Q&A</button>
+      <button class="btn btn-secondary" style="width:auto;padding:0 18px" onclick="generateQuiz()">Generate 5 MCQs + 3 Q&amp;A</button>
     </div>
     <div id="quizOutput" style="display:none">
       <div id="quizQuestions"></div>
@@ -162,7 +182,7 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
 
   <!-- Student Attendance & Doubt Report -->
   <div class="card quiz-card" id="attendanceReport">
-    <h3 style="margin-bottom:12px;color:#166534">📊 Student Attendance & Doubt Report</h3>
+    <h3 style="margin-bottom:12px;color:#166534">📊 Student Attendance &amp; Doubt Report</h3>
     <div class="row">
       <select id="reportClassCode" style="flex:1;padding:12px;margin-bottom:0" onchange="loadAttendanceReport()">
         <option value="">Select Class Code</option>
@@ -184,9 +204,15 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
 </div>
 
 <script>
+// ============ ClassAI - single clean script with full Supabase sync ============
+
 // Supabase configuration
 const SUPABASE_URL = 'https://' + 'twmuuwdppsktwjvoocaf' + '.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_lvpVzRXCN16WT2_1YAfwoA_YSJFIVSh';
+
+// OpenRouter OAuth PKCE Configuration
+const OR_AUTH_URL = "https://openrouter.ai/auth";
+const OR_TOKEN_URL = "https://openrouter.ai/api/v1/auth/token";
 
 // PDF.js setup (supports up to 50MB)
 const s = document.createElement('script');
@@ -197,10 +223,6 @@ s.onload = () => {
 };
 document.head.appendChild(s);
 
-// OpenRouter OAuth PKCE Configuration (no client_id needed)
-const OR_AUTH_URL = "https://openrouter.ai/auth";
-const OR_TOKEN_URL = "https://openrouter.ai/api/v1/auth/token";
-
 // Initialize Supabase client
 let supabase = null;
 async function initSupabase() {
@@ -209,6 +231,9 @@ async function initSupabase() {
   return supabase;
 }
 
+// AI system instruction used by Gemini / Groq / OpenRouter chat
+const AI_SYSTEM = 'STRICT RULES: 1) Answer ONLY using facts explicitly present in the provided Teacher Notes. Do NOT use outside knowledge. If not found in the notes, politely say in the user language that this information is not in the Teacher Notes. 2) LANGUAGE RULE: Detect the exact language/script of the Student Question (English, Hindi Devanagari, Hinglish, Tamil, Telugu, Bengali, Marathi, etc.) and reply STRICTLY in that exact same language and script in a very simple way.';
+
 // State variables
 let allClasses = {};
 let teacherId = localStorage.getItem('teacher_uid');
@@ -216,6 +241,10 @@ if(!teacherId){ teacherId = 'T_' + Math.random().toString(36).substr(2,9); local
 let currentCode = (localStorage.getItem('last_code') || '').toUpperCase();
 let currentQuiz = null;
 let supabaseReady = false;
+
+// Student tools state
+let studentImage = null;   // captured photo / camera image (data URL)
+let lastAiAnswer = '';     // last AI reply (for the Listen tool)
 
 // DOM elements
 const liveBadge = document.getElementById('liveBadge');
@@ -227,7 +256,9 @@ const apiKey = document.getElementById('apiKey');
 const notesText = document.getElementById('notesText');
 const cName = document.getElementById('cName');
 const pdfFile = document.getElementById('pdfFile');
+const drivePdfLink = document.getElementById('drivePdfLink');
 const pdfProgress = document.getElementById('pdfProgress');
+const classExpiryDate = document.getElementById('classExpiryDate');
 const pdfProgressFill = document.getElementById('pdfProgressFill');
 const pdfStatus = document.getElementById('pdfStatus');
 const saveNotes = document.getElementById('saveNotes');
@@ -244,38 +275,155 @@ const studentView = document.getElementById('studentView');
 const teacherView = document.getElementById('teacherView');
 const tStudent = document.getElementById('tStudent');
 const tTeacher = document.getElementById('tTeacher');
+const geminiApiKeyInput = document.getElementById('geminiApiKeyInput');
+const geminiModelSelect = document.getElementById('geminiModelSelect');
+const groqApiKeyInput = document.getElementById('groqApiKeyInput');
+const groqModelSelect = document.getElementById('groqModelSelect');
+const aiModel = document.getElementById('aiModel');
 
-// Initialize on load
-joinCode.value = currentCode;
-tClassCode.value = currentCode;
-apiKey.value = localStorage.getItem('or_key') || '';
-if(document.getElementById('aiModel') && localStorage.getItem('saved_ai_model')) document.getElementById('aiModel').value = localStorage.getItem('saved_ai_model');
+// Resolve API keys in priority order:
+// 1. Google Gemini (gemini-2.5-flash)  2. Groq (openai/gpt-oss-120b)  3. OpenRouter
+// Reads from Teacher tab inputs/localStorage first, then falls back to Supabase-synced class config
+// so students on other devices automatically use the Teacher's saved keys without localStorage.
+function resolveKeys(code){
+  const ls = {
+    geminiKey: (geminiApiKeyInput?.value || localStorage.getItem('gemini_api_key') || '').trim(),
+    groqKey: (groqApiKeyInput?.value || localStorage.getItem('groq_api_key') || '').trim(),
+    orKey: (apiKey?.value || localStorage.getItem('or_key') || '').trim(),
+    geminiModel: ((geminiModelSelect?.value || localStorage.getItem('gemini_model') || '').trim()) || 'gemini-2.5-flash',
+    groqModel: ((groqModelSelect?.value || localStorage.getItem('groq_model') || '').trim()) || 'openai/gpt-oss-120b',
+  };
+  const cfg = (allClasses.__config || {})[code] || {};
+  return {
+    geminiKey: ls.geminiKey || cfg.gemini_key || '',
+    geminiModel: ls.geminiModel || cfg.gemini_model || 'gemini-2.5-flash',
+    groqKey: ls.groqKey || cfg.groq_key || '',
+    groqModel: ls.groqModel || cfg.groq_model || 'openai/gpt-oss-120b',
+    orKey: ls.orKey || cfg.or_key || '',
+  };
+}
 
-// Initialize Supabase and load data
-async function initializeApp() {
-  try {
-    await initSupabase();
-    supabaseReady = true;
-    console.log('Supabase initialized');
-    
-    // Load saved class code and fetch chapters
-    if(currentCode) {
-      liveBadge.textContent = 'Loading...';
-      liveBadge.className = 'status-badge status-warning';
-      await fetchCloud();
-      showInlineStatus('uploadStatus', 'success', `✅ Auto-loaded Class Code: ${currentCode}`);
-    }
-  } catch(err) {
-    console.error('Supabase init error details:', {
-      message: err.message,
-      status: err.status || err.statusCode,
-      body: err.body,
-      full: JSON.stringify(err, null, 2)
-    });
-    liveBadge.textContent = 'Offline';
-    liveBadge.className = 'status-badge status-error';
-    showInlineStatus('uploadStatus', 'error', '❌ Failed to connect to Supabase: ' + (err.message || String(err)));
+// Restore saved keys into Teacher inputs on load (kept in sync with localStorage)
+function restoreSavedKeys(){
+  if(geminiApiKeyInput && localStorage.getItem('gemini_api_key')) geminiApiKeyInput.value = localStorage.getItem('gemini_api_key');
+  if(geminiModelSelect && localStorage.getItem('gemini_model')) geminiModelSelect.value = localStorage.getItem('gemini_model');
+  if(groqApiKeyInput && localStorage.getItem('groq_api_key')) groqApiKeyInput.value = localStorage.getItem('groq_api_key');
+  if(groqModelSelect && localStorage.getItem('groq_model')) groqModelSelect.value = localStorage.getItem('groq_model');
+  if(apiKey && localStorage.getItem('or_key')) apiKey.value = localStorage.getItem('or_key');
+  if(aiModel && localStorage.getItem('saved_ai_model')) aiModel.value = localStorage.getItem('saved_ai_model');
+}
+
+// Resolve OpenRouter model (map free/auto aliases to a known working free model)
+function resolveOpenRouterModel(model){
+  if(!model || model === 'openrouter/free' || model === 'auto' || model.endsWith(':free')){
+    return 'openrouter/free';
   }
+  return model;
+}
+
+// qa_cache helpers - repeated questions use 0 tokens
+async function getCachedAnswer(classCode, question){
+  if(!supabaseReady || !classCode || !question) return null;
+  try {
+    const shortQ = question.trim().toLowerCase().slice(0, 300);
+    const { data, error } = await supabase.from('qa_cache').select('answer').eq('class_code', classCode).eq('question', shortQ).limit(1);
+    if(error || !data || data.length === 0) return null;
+    return data[0].answer;
+  } catch(e){ return null; }
+}
+
+async function saveCachedAnswer(classCode, question, answer){
+  if(!supabaseReady || !classCode || !question) return;
+  try {
+    const shortQ = question.trim().toLowerCase().slice(0, 300);
+    await supabase.from('qa_cache').insert([{ class_code: classCode, question: shortQ, answer: answer, created_at: new Date().toISOString() }]).then(()=>{});
+  } catch(e){ console.warn('qa_cache save failed:', e); }
+}
+
+// Call AI with priority: Gemini -> Groq -> OpenRouter. Works with ANY ONE of the 3 APIs.
+// Checks qa_cache first (0 tokens) and saves new answers for future reuse.
+async function getAiReply(promptText, imageDataUrl, classCode, studentQuestion){
+  // 0. qa_cache lookup - repeated text questions use 0 tokens
+  if(!imageDataUrl){
+    const cached = await getCachedAnswer(classCode, studentQuestion);
+    if(cached){
+      lastAiAnswer = cached;
+      studentImage = null;
+      return '⚡ [Saved Answer - 0 Token]\n\n' + cached;
+    }
+  }
+
+  const k = resolveKeys(classCode);
+
+  // 1. Google Gemini (Priority 1 - Fast + Vision)
+  if(k.geminiKey){
+    try{
+      const parts = [{ text: AI_SYSTEM + '\n\n' + promptText }];
+      if(imageDataUrl){
+        parts.push({ inline_data: { mime_type: 'image/jpeg', data: imageDataUrl.split(',')[1] } });
+      }
+      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + k.geminiModel + ':generateContent?key=' + k.geminiKey, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts }] })
+      });
+      if(res.ok){
+        const d = await res.json();
+        const text = d.candidates[0].content.parts[0].text || '';
+        lastAiAnswer = text;
+        studentImage = null;
+        if(!imageDataUrl) await saveCachedAnswer(classCode, studentQuestion, text);
+        return '🚀 [Google ' + k.geminiModel + ']\n\n' + text;
+      }
+    }catch(e){ console.warn('Gemini error:', e); }
+  }
+
+  // 2. Groq (Priority 2 - Super Fast Backup)
+  if(k.groqKey){
+    try{
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + k.groqKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: k.groqModel, messages: [
+          { role: 'system', content: AI_SYSTEM },
+          { role: 'user', content: promptText }
+        ] })
+      });
+      if(res.ok){
+        const d = await res.json();
+        const text = d.choices[0].message.content || '';
+        lastAiAnswer = text;
+        if(!imageDataUrl) await saveCachedAnswer(classCode, studentQuestion, text);
+        return '⚡ [Groq ' + k.groqModel + ']\n\n' + text;
+      }
+    }catch(e){ console.warn('Groq error:', e); }
+  }
+
+  // 3. OpenRouter (Priority 3 - Final Fallback)
+  if(k.orKey){
+    try{
+      const model = resolveOpenRouterModel(aiModel?.value || localStorage.getItem('saved_ai_model') || 'openrouter/free');
+      const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + k.orKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: model, messages: [
+          { role: 'system', content: AI_SYSTEM },
+          { role: 'user', content: promptText }
+        ] })
+      });
+      if(!res.ok){
+        let errData = null;
+        try { errData = await res.json(); } catch(e){}
+        throw new Error(openRouterErrorMessage(res, errData));
+      }
+      const d = await res.json();
+      const text = d.choices?.[0]?.message?.content || 'No response from AI. Please try again.';
+      lastAiAnswer = text;
+      if(!imageDataUrl) await saveCachedAnswer(classCode, studentQuestion, text);
+      return '🌐 [OpenRouter ' + model + ']\n\n' + text;
+    }catch(e){ console.warn('OpenRouter error:', e); }
+  }
+
+  throw new Error('No API key configured. Please add a Google Gemini, Groq, or OpenRouter API key in the Teacher tab and save settings.');
 }
 
 // Format markdown
@@ -286,24 +434,100 @@ function formatMD(t){
     .replace(/\n/g,"<br>");
 }
 
-// Resolve OpenRouter model before calling the API.
-// 'openrouter/free' and 'auto' are not valid model IDs, so map them to a
-// known working free model so students always get an answer.
-function resolveOpenRouterModel(model){
-  if(!model || model === 'openrouter/free' || model === 'auto' || model.endsWith(':free')){
-    return 'openrouter/free';
-  }
-  return model;
+// Smart Paragraph Search: intro context + top 3 paragraphs matching the question keywords
+function selectRelevantParagraphs(notes, question){
+  if(!notes) return '';
+  const paras = notes.split(/\n\s*\n/).map(p => p.trim()).filter(p => p.length > 0);
+  if(!paras.length) return '';
+  if(paras.length <= 4) return paras.join('\n\n');
+  const intro = paras[0];
+  const rest = paras.slice(1);
+  const kw = question.toLowerCase().split(/\s+/).map(w => w.replace(/^[^a-z0-9\u0900-\u097f\u0980-\u09ff\u0b80-\u0bff\u0c00-\u0c7f]+|[^a-z0-9\u0900-\u097f\u0980-\u09ff\u0b80-\u0bff\u0c00-\u0c7f]+$/g, '')).filter(w => w.length > 2);
+  const scored = rest.map(p => {
+    const pl = p.toLowerCase();
+    let score = 0;
+    kw.forEach(w => { if(pl.includes(w)) score++; });
+    return { p, score };
+  });
+  scored.sort((a, b) => b.score - a.score);
+  const top = scored.slice(0, 3);
+  const hasMatch = top.some(x => x.score > 0);
+  const chosen = hasMatch ? top.filter(x => x.score > 0).slice(0, 3).map(x => x.p) : rest.slice(0, 3);
+  return [intro, ...chosen].join('\n\n');
 }
 
-// Read + decode the API key saved by saveClassSettings into api_key_encrypted
-function getClassApiKey(code){
-  const cfg = (allClasses.__config || {})[code] || {};
-  let sharedKey = '';
-  try { if(cfg.k) sharedKey = atob(cfg.k); } catch(e){ console.warn('Failed to decode api_key_encrypted:', e); }
-  // localStorage key (manual entry / OAuth on this device) takes priority,
-  // otherwise fall back to the key decoded from the class_settings column
-  return localStorage.getItem('or_key') || sharedKey;
+// Open a chapter PDF (Supabase storage link or Google Drive link) in a new tab
+function openChapterPdf(id){
+  const list = allClasses[currentCode] || [];
+  const ch = list.find(c => c.id == id);
+  if(!ch) return;
+  const url = (ch.drive_pdf_link || ch.pdf_url || '').trim();
+  if(!url){ showInlineStatus('uploadStatus', 'error', '❌ No PDF link available for this chapter'); return; }
+  window.open(url, '_blank');
+}
+
+// Class Expiry Date check - friendly renewal reminder if expired
+function checkClassExpiry(code){
+  const banner = document.getElementById('expiryBanner');
+  if(!banner || !code) return;
+  const expiry = (allClasses.__expiry || {})[code];
+  if(!expiry){ banner.style.display = 'none'; return; }
+  const expDay = new Date(expiry + 'T00:00:00');
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  if(expDay <= today){
+    banner.style.display = 'block';
+    banner.textContent = '⚠️ Your class subscription expired on ' + expiry + '. Please renew to keep accessing notes and AI features.';
+  } else {
+    banner.style.display = 'none';
+  }
+}
+
+// Render AI answers: KaTeX math (+ mhchem chemistry), Mermaid diagrams, Chart.js charts
+function renderAiMessage(el, text){
+  const charts = []; const maths = []; const mers = [];
+  let processed = text
+    .replace(/```mermaid\s*\n([\s\S]*?)\n\s*```/g, (m, code) => {
+      const id = 'cmer_' + Date.now() + '_' + Math.random().toString(36).slice(2,6);
+      mers.push({ id, code });
+      return '<div class="mermaid-placeholder" data-id="' + id + '"></div>';
+    })
+    .replace(/```chartjs\s*\n([\s\S]*?)\n\s*```/g, (m, json) => {
+      const id = 'cchart_' + Date.now() + '_' + Math.random().toString(36).slice(2,6);
+      charts.push({ id, json });
+      return '<canvas id="' + id + '" width="700" height="400" style="max-width:100%;height:auto;max-height:340px;display:block;margin:10px auto;border:1px solid #e2e8f0;border-radius:8px"></canvas>';
+    })
+    .replace(/\$\$[\s\S]*?\$\$/g, (m) => {
+      const id = 'cmath_' + Date.now() + '_' + Math.random().toString(36).slice(2,6);
+      maths.push({ id, math: m });
+      return '<span class="math-placeholder" data-id="' + id + '"></span>';
+    });
+  el.innerHTML = formatMD(processed);
+  maths.forEach(m => {
+    const ph = el.querySelector('[data-id="' + m.id + '"]');
+    if(ph){ ph.parentNode.replaceChild(document.createTextNode(m.math), ph); }
+  });
+  mers.forEach(m => {
+    const ph = el.querySelector('[data-id="' + m.id + '"]');
+    if(ph){
+      const d = document.createElement('div');
+      d.className = 'mermaid';
+      d.textContent = m.code;
+      ph.parentNode.replaceChild(d, ph);
+    }
+  });
+  charts.forEach(c => {
+    try {
+      const cfg = JSON.parse(c.json);
+      const node = document.getElementById(c.id);
+      if(node) new Chart(node.getContext('2d'), cfg);
+    } catch(e){ console.warn('Chart.js render failed:', e); }
+  });
+  if(typeof renderMathInElement === 'function'){
+    try { renderMathInElement(el, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }], throwOnError: false }); } catch(e){}
+  }
+  if(typeof mermaid !== 'undefined'){
+    try { mermaid.run({ nodes: [el] }).catch(() => {}); } catch(e){}
+  }
 }
 
 // Extract the exact error message OpenRouter returns in its error body
@@ -325,8 +549,20 @@ function showInlineStatus(elementId, type, message) {
   }
 }
 
-// Tab switching
+// Tab switching with clean Teacher PIN protection (non-blocking once verified)
 function showTab(w){
+  if(w === 't'){
+    const pin = localStorage.getItem('classai_teacher_pin');
+    if(!pin){
+      const p = prompt('Suraksha ke liye apna Teacher PIN / Password set karein (jitna man utna lamba):');
+      if(p && p.trim().length > 0){ localStorage.setItem('classai_teacher_pin', p.trim()); sessionStorage.setItem('t_ok','1'); alert('✅ Teacher PIN set ho gaya!'); }
+      else { return; }
+    } else if(!sessionStorage.getItem('t_ok')){
+      const entered = prompt('Teacher Tab kholne ke liye apna PIN / Password daalein:');
+      if(entered === pin){ sessionStorage.setItem('t_ok','1'); }
+      else { if(entered !== null) alert('❌ Galat PIN!'); return; }
+    }
+  }
   studentView.style.display = w==='s'?'block':'none';
   teacherView.style.display = w==='t'?'block':'none';
   tStudent.className = 'tab'+(w==='s'?' active':'');
@@ -342,19 +578,13 @@ async function checkGroupAvail(){
   if(!codeStatus) return;
   const c = tClassCode.value.trim().toUpperCase();
   if(!c){ codeStatus.textContent = ''; return; }
-  
-  // Check if this class code exists in Supabase and who owns it
   try {
     const { data, error } = await supabase
       .from('class_settings')
       .select('class_code')
       .eq('class_code', c)
       .single();
-    
-    if(error && error.code !== 'PGRST116') { // PGRST116 = no rows found
-      throw error;
-    }
-    
+    if(error && error.code !== 'PGRST116') { throw error; }
     if(data) {
       codeStatus.style.color = '#16a34a';
       codeStatus.textContent = '✅ Available (Class Code exists)';
@@ -369,92 +599,78 @@ async function checkGroupAvail(){
   }
 }
 
-// Fetch all data from Supabase
+// Fetch all data from Supabase (notes, class codes, API keys for all classes)
 async function fetchCloud(){
   if(!supabaseReady) return;
-  
   liveBadge.textContent = 'Syncing...';
   liveBadge.className = 'status-badge status-warning';
-  
   try {
-    // Fetch chapters for current code (if any)
     if(currentCode) {
       const { data: chapters, error: chError } = await supabase
         .from('chapters')
         .select('*')
         .eq('class_code', currentCode)
         .order('created_at', { ascending: true });
-      
       if(chError) throw chError;
-      
       allClasses[currentCode] = chapters || [];
     }
-    
-    // Fetch class settings (API keys, models)
     const { data: settings, error: setError } = await supabase
       .from('class_settings')
       .select('*');
-    
     if(setError) throw setError;
-    
-    const config = {};
-    const owners = {};
-    const activity = {};
-    
+    const config = {}; const owners = {}; const activity = {}; const expiry = {};
     (settings || []).forEach(s => {
-      config[s.class_code] = { k: s.api_key_encrypted, m: s.ai_model };
+      let configObj = {};
+      try { if(s.api_key_encrypted) configObj = JSON.parse(atob(s.api_key_encrypted)); } catch(e){ console.warn('Failed to decode class config:', e); }
+      config[s.class_code] = configObj;
       owners[s.class_code] = s.teacher_id;
       activity[s.class_code] = { students: s.student_activity || {}, doubts: s.doubts_log || [] };
+      expiry[s.class_code] = configObj.expiry_date || s.expiry_date || '';
     });
-    
     allClasses.__config = config;
     allClasses.__owners = owners;
     allClasses.__activity = activity;
-    
+    allClasses.__expiry = expiry;
     renderClassUI();
     checkGroupAvail();
   } catch(err) {
-    console.error('fetchCloud error details:', {
-      message: err.message,
-      status: err.status || err.statusCode,
-      body: err.body,
-      full: JSON.stringify(err, null, 2)
-    });
+    console.error('fetchCloud error details:', { message: err.message, status: err.status || err.statusCode, body: err.body, full: JSON.stringify(err, null, 2) });
     liveBadge.textContent = 'Offline';
     liveBadge.className = 'status-badge status-error';
     showInlineStatus('uploadStatus', 'error', '❌ Failed to load from Supabase: ' + (err.message || String(err)));
   }
 }
 
-// Save data to Supabase
+// Save data to Supabase (multi-key config + activity)
 async function saveCloud(){
   if(!supabaseReady) return;
-  
   liveBadge.textContent = 'Uploading...';
   liveBadge.className = 'status-badge status-warning';
-  
   try {
-    // Save class settings (API key, model, activity)
     if(allClasses.__config) {
       for(const [code, cfg] of Object.entries(allClasses.__config)) {
         const owner = allClasses.__owners?.[code] || teacherId;
         const activity = allClasses.__activity?.[code] || { students: {}, doubts: [] };
-        
+        const encrypted = btoa(JSON.stringify({
+          or_key: cfg.or_key || '',
+          gemini_key: cfg.gemini_key || '',
+          groq_key: cfg.groq_key || '',
+          gemini_model: cfg.gemini_model || 'gemini-2.5-flash',
+          groq_model: cfg.groq_model || 'openai/gpt-oss-120b'
+        }));
         const { error } = await supabase
           .from('class_settings')
           .upsert({
             class_code: code,
-            api_key_encrypted: cfg.k || '',
-            ai_model: cfg.m || 'openrouter/free',
+            api_key_encrypted: encrypted,
+            ai_model: cfg.model || 'openrouter/free',
             student_activity: activity.students || {},
             doubts_log: activity.doubts || [],
             updated_at: new Date().toISOString()
           }, { onConflict: 'class_code' });
-        
         if(error) throw error;
       }
     }
-    
     renderClassUI();
     checkGroupAvail();
   } catch(err) {
@@ -471,8 +687,10 @@ async function joinClass(){
   if(!currentCode){ showInlineStatus('uploadStatus', 'error', '❌ Please enter a Class Code'); return; }
   tClassCode.value = currentCode;
   localStorage.setItem('last_code', currentCode);
-  if(document.getElementById('aiModel') && localStorage.getItem('saved_ai_model')) document.getElementById('aiModel').value = localStorage.getItem('saved_ai_model');
+  if(aiModel && localStorage.getItem('saved_ai_model')) aiModel.value = localStorage.getItem('saved_ai_model');
   await fetchCloud();
+  await renderQuizHistory();
+  checkClassExpiry(currentCode);
   showInlineStatus('uploadStatus', 'success', `✅ Joined Class Code: ${currentCode}`);
 }
 
@@ -486,23 +704,18 @@ function renderClassUI(){
     savedList.innerHTML = '<p style="font-size:13px;color:#64748b">Koi chapter nahi hai.</p>';
     return;
   }
-  
   liveBadge.textContent = 'Code: ' + currentCode;
   const list = allClasses[currentCode] || [];
   chapterSelect.innerHTML = ''; savedList.innerHTML = '';
-  
-  // Check if this class has saved API key/model in cloud config
   const cfg = (allClasses.__config || {})[currentCode] || {};
-  let sharedKey = '';
-  try { if(cfg.k) sharedKey = atob(cfg.k); } catch(e){}
-  
-  if(sharedKey){
+  const hasKey = cfg && (cfg.or_key || cfg.gemini_key || cfg.groq_key);
+  if(classExpiryDate) classExpiryDate.value = cfg.expiry_date || '';
+  if(hasKey){
     liveBadge.className = 'status-badge status-success';
-    liveBadge.textContent += ' ✓ (API Key Saved)';
+    liveBadge.textContent += ' ✓ (Keys Synced from Supabase)';
   } else {
     liveBadge.className = 'status-badge status-warning';
   }
-  
   if(!list.length){
     chapterSelect.innerHTML = '<option value="">Is code par abhi koi notes nahi hain</option>';
     notePreview.textContent = 'Teacher ne is Class Code (' + currentCode + ') par abhi notes upload nahi kiye hain.';
@@ -514,7 +727,9 @@ function renderClassUI(){
     opt.value = ch.id; opt.textContent = ch.title;
     chapterSelect.appendChild(opt);
     const row = document.createElement('div'); row.className = 'ch-item';
-    row.innerHTML = '<span style="font-size:13px;font-weight:600">' + ch.title + '</span><button class="del-btn" onclick="delChapter(\'' + ch.id + '\')">Delete</button>';
+    const safeId = String(ch.id).replace(/'/g, "\\'");
+    const pdfBtn = (ch.pdf_url || ch.drive_pdf_link) ? '<button class="btn-secondary" style="width:auto;padding:6px 12px;font-size:12px;margin-right:6px" onclick="openChapterPdf(\'' + safeId + '\')">⬇️ Download PDF</button>' : '';
+    row.innerHTML = '<span style="font-size:13px;font-weight:600">' + ch.title + '</span>' + pdfBtn + '<button class="del-btn" onclick="delChapter(\'' + safeId + '\')">Delete</button>';
     savedList.appendChild(row);
   });
   renderSelectedChapter();
@@ -531,16 +746,9 @@ function renderSelectedChapter(){
 // Delete chapter
 async function delChapter(chapterId){
   if(!supabaseReady) return;
-  
   try {
-    const { error } = await supabase
-      .from('chapters')
-      .delete()
-      .eq('id', chapterId);
-    
+    const { error } = await supabase.from('chapters').delete().eq('id', chapterId);
     if(error) throw error;
-    
-    // Also delete PDF from storage if exists
     const chapter = allClasses[currentCode]?.find(c => c.id == chapterId);
     if(chapter?.pdf_url) {
       const fileName = chapter.pdf_url.split('/').pop();
@@ -548,18 +756,55 @@ async function delChapter(chapterId){
         await supabase.storage.from('PDF').remove([fileName]);
       }
     }
-    
     await fetchCloud();
     showInlineStatus('uploadStatus', 'success', '✅ Chapter deleted successfully');
   } catch(err) {
-    console.error('delChapter error details:', {
-      message: err.message,
-      status: err.status || err.statusCode,
-      body: err.body,
-      storageError: err.error,
-      full: JSON.stringify(err, null, 2)
-    });
+    console.error('delChapter error details:', { message: err.message, status: err.status || err.statusCode, body: err.body, storageError: err.error, full: JSON.stringify(err, null, 2) });
     showInlineStatus('uploadStatus', 'error', '❌ Failed to delete chapter: ' + (err.message || String(err)));
+  }
+}
+
+// Delete Class: removes chapters, settings (keys + doubts log), and local state after confirmation
+async function deleteClass(){
+  const code = tClassCode.value.trim().toUpperCase();
+  if(!code){ showInlineStatus('settingsStatus', 'error', '❌ Enter a Class Code first'); return; }
+  if(!confirm('Are you sure you want to delete Class Code "' + code + '"? This will delete all its chapters, saved settings/API keys, and student doubts permanently. This cannot be undone.')) return;
+  if(!supabaseReady){ showInlineStatus('settingsStatus', 'error', '❌ Supabase not ready'); return; }
+  try {
+    showInlineStatus('settingsStatus', 'info', '🗑️ Deleting class "' + code + '"...');
+    // 1. Delete all chapters of this class (notes + PDFs from storage)
+    const chapters = allClasses[code] || [];
+    for(const ch of chapters){
+      if(ch.id){
+        const { error } = await supabase.from('chapters').delete().eq('id', ch.id);
+        if(error) throw error;
+        if(ch.pdf_url){
+          const fileName = ch.pdf_url.split('/').pop();
+          if(fileName) await supabase.storage.from('PDF').remove([fileName]);
+        }
+      }
+    }
+    // 2. Delete class settings row (API keys, model, student activity, doubts log)
+    const { error } = await supabase.from('class_settings').delete().eq('class_code', code);
+    if(error) throw error;
+    // 3. Remove from local state
+    delete allClasses[code];
+    if(allClasses.__config) delete allClasses.__config[code];
+    if(allClasses.__owners) delete allClasses.__owners[code];
+    if(allClasses.__activity) delete allClasses.__activity[code];
+    // 4. Reset if this was the currently joined class
+    if(currentCode === code){
+      currentCode = '';
+      joinCode.value = '';
+      tClassCode.value = '';
+      localStorage.removeItem('last_code');
+    }
+    await fetchCloud();
+    loadReportClassCodes();
+    showInlineStatus('settingsStatus', 'success', '✅ Class "' + code + '" deleted successfully');
+  } catch(err) {
+    console.error('deleteClass error:', err);
+    showInlineStatus('settingsStatus', 'error', '❌ Failed to delete class: ' + (err.message || String(err)));
   }
 }
 
@@ -572,15 +817,14 @@ pdfFile.onchange = async (e) => {
     return;
   }
   if(!cName.value.trim()) cName.value = file.name.replace(/\.pdf$/i, '');
-
   pdfProgress.style.display = 'block';
   pdfStatus.textContent = 'Reading PDF...';
-
   try{
+    if(typeof pdfjsLib === 'undefined'){
+      throw new Error('PDF.js library did not load');
+    }
     const buf = await file.arrayBuffer();
     pdfStatus.textContent = 'Loading PDF (' + (file.size/1024/1024).toFixed(1) + 'MB)...';
-
-    // Use pdf.js with progress
     const loadingTask = pdfjsLib.getDocument({data:buf});
     loadingTask.onProgress = (prog) => {
       const pct = Math.round((prog.loaded / prog.total) * 100);
@@ -588,11 +832,9 @@ pdfFile.onchange = async (e) => {
       pdfStatus.textContent = 'Loading: ' + pct + '%';
     };
     const pdf = await loadingTask.promise;
-
     pdfStatus.textContent = 'Extracting text from ' + pdf.numPages + ' pages...';
     let full = '';
-    const maxPages = Math.min(pdf.numPages, 50); // Up to 50 pages
-
+    const maxPages = Math.min(pdf.numPages, 50);
     for(let i=1; i<=maxPages; i++){
       const page = await pdf.getPage(i);
       const txt = await page.getTextContent();
@@ -611,110 +853,70 @@ pdfFile.onchange = async (e) => {
   }
 };
 
-// Sanitize PDF filename: replace spaces, parentheses, and special characters
-// (e.g. "(11)") with underscores so Supabase Storage does not reject the file path.
+// Sanitize PDF filename
 function sanitizeFileName(name) {
-  return name
-    .replace(/[^a-zA-Z0-9._-]/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_+|_+$/g, '');
+  return name.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '');
 }
 
 // Upload PDF to Supabase Storage
 async function uploadPDFToStorage(file, classCode) {
   const safeName = sanitizeFileName(file.name);
   const fileName = `${classCode}_${Date.now()}_${safeName}`;
-  
-  const { data, error } = await supabase.storage
-    .from('PDF')
-    .upload(fileName, file, {
-      cacheControl: '3600',
-      upsert: false
-    });
-  
+  const { data, error } = await supabase.storage.from('PDF').upload(fileName, file, { cacheControl: '3600', upsert: false });
   if(error) {
-    console.error('Supabase storage upload error:', {
-      message: error.message,
-      statusCode: error.statusCode,
-      body: error.body,
-      storageError: error.error,
-      full: JSON.stringify(error)
-    });
+    console.error('Supabase storage upload error:', { message: error.message, statusCode: error.statusCode, body: error.body, storageError: error.error, full: JSON.stringify(error) });
     throw error;
   }
-  
-  // Get public URL
-  const { data: urlData, error: urlError } = supabase.storage
-    .from('PDF')
-    .getPublicUrl(fileName);
-  
+  const { data: urlData, error: urlError } = supabase.storage.from('PDF').getPublicUrl(fileName);
   if(urlError) {
-    console.error('Supabase storage getPublicUrl error:', {
-      message: urlError.message,
-      statusCode: urlError.statusCode,
-      body: urlError.body,
-      storageError: urlError.error,
-      full: JSON.stringify(urlError)
-    });
+    console.error('Supabase storage getPublicUrl error:', { message: urlError.message, statusCode: urlError.statusCode, body: urlError.body, storageError: urlError.error, full: JSON.stringify(urlError) });
     throw urlError;
   }
-  
   return urlData.publicUrl;
 }
 
-// Save Class Settings (API Key + Model) to Supabase
+// Save Class Settings (all keys + model) to Supabase - students on other devices get these automatically
 async function saveClassSettings(){
   const code = tClassCode.value.trim().toUpperCase();
   const key = apiKey.value.trim();
-  const model = document.getElementById('aiModel')?.value || 'openrouter/free';
-  
+  const model = aiModel?.value || 'openrouter/free';
+  const geminiKey = (geminiApiKeyInput?.value || localStorage.getItem('gemini_api_key') || '').trim();
+  const geminiModel = (geminiModelSelect?.value || localStorage.getItem('gemini_model') || 'gemini-2.5-flash').trim();
+  const groqKey = (groqApiKeyInput?.value || localStorage.getItem('groq_api_key') || '').trim();
+  const groqModel = (groqModelSelect?.value || localStorage.getItem('groq_model') || 'openai/gpt-oss-120b').trim();
+  const expiryDate = (classExpiryDate?.value || '').trim();
   if(!code){ showInlineStatus('settingsStatus', 'error', '❌ Enter a Class Code first'); return; }
-  if(!key){ showInlineStatus('settingsStatus', 'error', '❌ Enter an API Key first (or use 1-Click OAuth)'); return; }
-  
+  if(!key && !geminiKey && !groqKey){ showInlineStatus('settingsStatus', 'error', '❌ Enter at least one API Key first'); return; }
   showInlineStatus('settingsStatus', 'info', '💾 Saving...');
-  
   try {
-    // Check availability
-    const { data: existing } = await supabase
-      .from('class_settings')
-      .select('class_code')
-      .eq('class_code', code)
-      .single();
-    
-    // Save to Supabase
-    const { error } = await supabase
-      .from('class_settings')
-      .upsert({
-        class_code: code,
-        api_key_encrypted: btoa(key),
-        ai_model: model,
-        student_activity: {},
-        doubts_log: [],
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'class_code' });
-    
+    const configObj = { or_key: key, gemini_key: geminiKey, groq_key: groqKey, gemini_model: geminiModel, groq_model: groqModel, expiry_date: expiryDate };
+    const encrypted = btoa(JSON.stringify(configObj));
+    const { error } = await supabase.from('class_settings').upsert({
+      class_code: code,
+      api_key_encrypted: encrypted,
+      ai_model: model,
+      student_activity: {},
+      doubts_log: [],
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'class_code' });
     if(error) throw error;
-    
-    // Also save to localStorage for immediate use
     localStorage.setItem('or_key', key);
     localStorage.setItem('saved_ai_model', model);
-    
-    // Update local cache
+    localStorage.setItem('gemini_api_key', geminiKey);
+    localStorage.setItem('gemini_model', geminiModel);
+    localStorage.setItem('groq_api_key', groqKey);
+    localStorage.setItem('groq_model', groqModel);
     if(!allClasses.__config) allClasses.__config = {};
     if(!allClasses.__owners) allClasses.__owners = {};
     if(!allClasses.__activity) allClasses.__activity = {};
-    allClasses.__config[code] = { k: btoa(key), m: model };
+    allClasses.__config[code] = { ...configObj, model };
     allClasses.__owners[code] = teacherId;
     allClasses.__activity[code] = { students: {}, doubts: [] };
-    
-    showInlineStatus('settingsStatus', 'success', '✅ Settings saved to Class Code "' + code + '"! Students can now join and ask questions.');
-    
-    // Update live badge if this is the current code
+    showInlineStatus('settingsStatus', 'success', '✅ Settings saved to Class Code "' + code + '"! Students on any device can now use these keys/notes.');
     if(code === currentCode){
-      liveBadge.textContent = 'Code: ' + currentCode + ' ✓ (API Key Saved)';
+      liveBadge.textContent = 'Code: ' + currentCode + ' ✓ (Keys Synced)';
       liveBadge.className = 'status-badge status-success';
     }
-    
     checkGroupAvail();
   } catch(err) {
     console.error('saveClassSettings error:', err);
@@ -722,68 +924,35 @@ async function saveClassSettings(){
   }
 }
 
-// Save notes with PDF upload (only uploads PDF + inserts chapter row, no OpenRouter AI key check)
+// Save notes with PDF upload
 saveNotes.onclick = async () => {
   const code = tClassCode.value.trim().toUpperCase();
-  const title = cName.value.trim(); 
+  const title = cName.value.trim();
   const text = notesText.value.trim();
-  
-  if(!code || !title || !text){ 
-    showInlineStatus('uploadStatus', 'error', '❌ Class Code, Title aur Notes teeno bharein!');
-    return; 
-  }
-  
-  currentCode = code; 
-  joinCode.value = code; 
+  const driveLink = (drivePdfLink?.value || '').trim();
+  if(!code || !title || !text){ showInlineStatus('uploadStatus', 'error', '❌ Class Code, Title aur Notes teeno bharein!'); return; }
+  currentCode = code;
+  joinCode.value = code;
   localStorage.setItem('last_code', code);
-  
   showInlineStatus('uploadStatus', 'info', '📤 Uploading...');
   saveNotes.disabled = true;
-  
   try {
-    // Upload PDF to Supabase Storage 'PDF' bucket (if provided)
     let pdfUrl = null;
     const pdfFileInput = pdfFile.files[0];
     if(pdfFileInput) {
       showInlineStatus('uploadStatus', 'info', '📤 Uploading PDF to Supabase Storage...');
       pdfUrl = await uploadPDFToStorage(pdfFileInput, code);
     }
-    
-    // Insert row into 'chapters' table
-    const { data: chapter, error: chapterError } = await supabase
-      .from('chapters')
-      .insert({
-        class_code: code,
-        title: title,
-        notes: text,
-        pdf_url: pdfUrl
-      })
-      .select()
-      .single();
-    
+    const { data: chapter, error: chapterError } = await supabase.from('chapters').insert({
+      class_code: code, title: title, notes: text, pdf_url: pdfUrl, drive_pdf_link: driveLink || null
+    }).select().single();
     if(chapterError) throw chapterError;
-    
-    // Clear form
-    cName.value = ''; 
-    notesText.value = ''; 
-    pdfFile.value = '';
-    
-    // Refresh data
+    cName.value = ''; notesText.value = ''; pdfFile.value = ''; drivePdfLink.value = '';
     await fetchCloud();
-    
     showInlineStatus('uploadStatus', 'success', '✅ Notes published successfully! Students can now join with code "' + code + '"');
-    
-    // Switch to student view
     showTab('s');
-    
   } catch(err) {
-    console.error('saveNotes error details:', {
-      message: err.message,
-      status: err.status || err.statusCode,
-      body: err.body,
-      storageError: err.error,
-      full: JSON.stringify(err, null, 2)
-    });
+    console.error('saveNotes error details:', { message: err.message, status: err.status || err.statusCode, body: err.body, storageError: err.error, full: JSON.stringify(err, null, 2) });
     const detail = err.message || err.error || String(err);
     showInlineStatus('uploadStatus', 'error', '❌ Failed to publish: ' + detail);
   } finally {
@@ -791,24 +960,23 @@ saveNotes.onclick = async () => {
   }
 };
 
-// Student ask question
+// Student ask question (main AI chat) - priority: Gemini -> Groq -> OpenRouter, with qa_cache
 askBtn.onclick = async () => {
   const q = qInput.value.trim();
-  const key = getClassApiKey(currentCode);
-  const list = allClasses[currentCode] || []; 
+  const list = allClasses[currentCode] || [];
   const selectedId = chapterSelect.value;
   const ch = selectedId ? list.find(c => c.id == selectedId) : list[0];
-  
   if(!q || !ch){ showInlineStatus('uploadStatus', 'error', '❌ Pehle sahi Class Code Join karein aur Chapter chunein!'); return; }
-  if(!key){ 
-    const cfg = (allClasses.__config || {})[currentCode] || {};
-    if(cfg.k){
-      showInlineStatus('uploadStatus', 'error', '❌ API Key found but could not be decoded. Please contact teacher.');
-    } else {
-      showInlineStatus('uploadStatus', 'error', '❌ Is Class Code ke liye API Key set nahi hai. Teacher se kehiye "Save Settings to Class Code" dabayein.');
-      showTab('t'); 
-    }
-    return; 
+
+  // Polite greeting response (no notes needed); study answers stay STRICTLY from selected Teacher Notes
+  const GREETING_RE = /^(hi|hello|hey|namaste|namaskar|namaskaram|vanakkam|salam|satsriakal|good morning|good evening|good afternoon|kya haal hai|kaise ho|kaisa hai|pranam|radhe radhe|jai shree)\s*[!.?]*$/i;
+  if(GREETING_RE.test(q.trim())){
+    const isHi = /[\u0900-\u097F]/.test(q);
+    const greetReply = isHi ? 'Namaste! 👋 Main ClassAI hoon. Main sirf aapke selected chapter/notes mein maujood jaankaari se sawalon ka jawab deta hoon. Kripya apna sawal notes se sambandhit likhein.' : 'Hello! 👋 I am ClassAI. I answer questions strictly from your selected Teacher Notes/chapter. Please ask a study-related question from your notes!';
+    chatBox.innerHTML += '<div class="msg ai">' + formatMD(greetReply) + '</div>';
+    lastAiAnswer = greetReply;
+    chatBox.scrollTop = chatBox.scrollHeight;
+    return;
   }
 
   // Track student activity
@@ -829,36 +997,20 @@ askBtn.onclick = async () => {
   chatBox.innerHTML += '<div class="msg u">' + q + '</div>';
   qInput.value = '';
   const wid = 'w' + Date.now();
-  chatBox.innerHTML += '<div class="msg ai" id="' + wid + '">AI samjha raha hai...</div>';
+  chatBox.innerHTML += '<div class="msg ai" id="' + wid + '">AI soch raha hai...</div>';
   chatBox.scrollTop = chatBox.scrollHeight;
 
-  // Read ai_model from the same class_settings column saveClassSettings writes to
-  const cfg = (allClasses.__config || {})[currentCode] || {};
-  const model = resolveOpenRouterModel(cfg.m || document.getElementById('aiModel')?.value || localStorage.getItem('saved_ai_model') || 'openrouter/free');
-
+  const smartNotes = selectRelevantParagraphs(ch.notes, q);
+  const promptText = 'Chapter: ' + ch.title + '\nRelevant Teacher Notes (intro + top matching paragraphs):\n' + smartNotes + '\n\nStudent Question: ' + q;
   try {
-    const apiUrl = 'https://' + 'openrouter.ai' + '/api/v1/chat/completions';
-    const res = await fetch(apiUrl, {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: model,
-        messages: [
-          { role: 'system', content: 'STRICT RULES: 1) Answer ONLY using facts explicitly present in the provided Teacher Notes. Do NOT use outside knowledge. If not found in the notes, politely say in the user language that this information is not in the Teacher Notes. 2) LANGUAGE RULE: Detect the exact language/script of the Student Question (English, Hindi Devanagari, Hinglish, Tamil, Telugu, Bengali, Marathi, etc.) and reply STRICTLY in that exact same language and script in a very simple way.' },
-          { role: 'user', content: 'Chapter: ' + ch.title + '\nTeacher Notes:\n' + ch.notes + '\n\nStudent Question: ' + q }
-        ]
-      })
-    });
-    if(!res.ok){
-      let errData = null;
-      try { errData = await res.json(); } catch(e){}
-      document.getElementById(wid).textContent = openRouterErrorMessage(res, errData);
-      chatBox.scrollTop = chatBox.scrollHeight;
-      return;
-    }
-    const data = await res.json();
-    document.getElementById(wid).innerHTML = formatMD(data.choices?.[0]?.message?.content || 'No response from AI. Please try again.');
-  } catch(err) { document.getElementById(wid).textContent = 'Network error: ' + err.message; }
+    const reply = await getAiReply(promptText, studentImage, currentCode, q);
+    studentImage = null;
+    const prev = document.getElementById('toolPreview');
+    if(prev) prev.style.display = 'none';
+    renderAiMessage(document.getElementById(wid), reply);
+  } catch(err) {
+    document.getElementById(wid).textContent = '❌ ' + err.message;
+  }
   chatBox.scrollTop = chatBox.scrollHeight;
 };
 
@@ -879,26 +1031,20 @@ async function initOAuth(e) {
   e.preventDefault();
   oauthBtn.textContent = '🔄 Generating secure link...';
   oauthBtn.style.pointerEvents = 'none';
-
   try {
     const codeVerifier = generateCodeVerifier();
     const codeChallenge = await generateCodeChallenge(codeVerifier);
     const state = Math.random().toString(36).substr(2, 16);
     const callbackUrl = window.location.origin + window.location.pathname;
-
-    // Store PKCE params for callback verification
     sessionStorage.setItem('pkce_verifier', codeVerifier);
     sessionStorage.setItem('pkce_state', state);
     sessionStorage.setItem('pkce_class_code', tClassCode.value.trim().toUpperCase());
-
-    // OpenRouter simplified auth flow: no client_id required
     const params = new URLSearchParams({
       callback_url: callbackUrl,
       code_challenge: codeChallenge,
       code_challenge_method: 'S256',
       state: state
     });
-
     const authUrl = OR_AUTH_URL + '?' + params.toString();
     window.location.href = authUrl;
   } catch(err) {
@@ -908,133 +1054,97 @@ async function initOAuth(e) {
   }
 }
 
-// Handle OAuth callback (supports both query params and hash fragment)
 async function handleOAuthCallback() {
-  // Check both query string and hash fragment for token
   const urlParams = new URLSearchParams(window.location.search);
   const hashParams = new URLSearchParams(window.location.hash.slice(1));
-  
-  // Try to get access_token from hash fragment first (OAuth implicit flow style)
-  // then from query params (authorization code flow)
   const accessToken = hashParams.get('access_token') || urlParams.get('access_token');
   const tokenType = hashParams.get('token_type') || urlParams.get('token_type');
   const expiresIn = hashParams.get('expires_in') || urlParams.get('expires_in');
   const state = hashParams.get('state') || urlParams.get('state');
   const error = hashParams.get('error') || urlParams.get('error');
-
   if(error) {
     showInlineStatus('keyStatus', 'error', 'OAuth error: ' + error);
     window.history.replaceState({}, document.title, window.location.pathname);
     return;
   }
-
-  // If we got an access token directly in the callback
   if(accessToken) {
     const savedState = sessionStorage.getItem('pkce_state');
     const classCode = sessionStorage.getItem('pkce_class_code');
-
     if(state !== savedState) {
       showInlineStatus('keyStatus', 'error', 'Invalid OAuth state');
       return;
     }
-
-    // Save API key (OpenRouter uses the access token as API key)
     apiKey.value = accessToken;
     localStorage.setItem('or_key', accessToken);
-
-    // Also save to Supabase for this class code
     if(classCode && supabaseReady) {
-      const chosenModel = document.getElementById('aiModel')?.value || 'openrouter/free';
-      
-      const { error } = await supabase
-        .from('class_settings')
-        .upsert({
-          class_code: classCode,
-          api_key_encrypted: btoa(accessToken),
-          ai_model: chosenModel,
-          student_activity: {},
-          doubts_log: [],
-          updated_at: new Date().toISOString()
-        }, { onConflict: 'class_code' });
-      
+      const chosenModel = aiModel?.value || 'openrouter/free';
+      const configObj = { or_key: accessToken, gemini_key: '', groq_key: '', gemini_model: 'gemini-2.5-flash', groq_model: 'openai/gpt-oss-120b', expiry_date: (classExpiryDate?.value || '').trim() };
+      const { error } = await supabase.from('class_settings').upsert({
+        class_code: classCode,
+        api_key_encrypted: btoa(JSON.stringify(configObj)),
+        ai_model: chosenModel,
+        student_activity: {},
+        doubts_log: [],
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'class_code' });
       if(!error) {
-        // Update local cache
         if(!allClasses.__config) allClasses.__config = {};
         if(!allClasses.__owners) allClasses.__owners = {};
         if(!allClasses.__activity) allClasses.__activity = {};
-        allClasses.__config[classCode] = { k: btoa(accessToken), m: chosenModel };
+        allClasses.__config[classCode] = { ...configObj, model: chosenModel };
         allClasses.__owners[classCode] = teacherId;
         allClasses.__activity[classCode] = { students: {}, doubts: [] };
       }
     }
-
     showInlineStatus('keyStatus', 'success', '✅ Connected! API Key auto-saved to Class Code.');
     oauthBtn.textContent = '✅ OpenRouter Connected - API Key Saved';
     oauthBtn.style.background = '#22c55e';
-
-    // Clean up
     sessionStorage.removeItem('pkce_verifier');
     sessionStorage.removeItem('pkce_state');
     sessionStorage.removeItem('pkce_class_code');
     window.history.replaceState({}, document.title, window.location.pathname);
     return;
   }
-
-  // Fallback: check for authorization code (if OpenRouter uses code flow)
   const code = urlParams.get('code');
   if(code) {
     const savedState = sessionStorage.getItem('pkce_state');
     const codeVerifier = sessionStorage.getItem('pkce_verifier');
     const classCode = sessionStorage.getItem('pkce_class_code');
-
     if(state !== savedState || !codeVerifier) {
       showInlineStatus('keyStatus', 'error', 'Invalid OAuth state');
       return;
     }
-
     oauthBtn.textContent = '🔄 Exchanging code for token...';
     oauthBtn.style.pointerEvents = 'none';
-
     try {
       const res = await fetch(OR_TOKEN_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          grant_type: 'authorization_code',
-          code: code,
-          code_verifier: codeVerifier
-        })
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ grant_type: 'authorization_code', code: code, code_verifier: codeVerifier })
       });
-
       const data = await res.json();
       if(data.access_token) {
         apiKey.value = data.access_token;
         localStorage.setItem('or_key', data.access_token);
-
         if(classCode && supabaseReady) {
-          const chosenModel = document.getElementById('aiModel')?.value || 'openrouter/free';
-          
-          const { error } = await supabase
-            .from('class_settings')
-            .upsert({
-              class_code: classCode,
-              api_key_encrypted: btoa(data.access_token),
-              ai_model: chosenModel,
-              student_activity: {},
-              doubts_log: [],
-              updated_at: new Date().toISOString()
-            }, { onConflict: 'class_code' });
-          
+          const chosenModel = aiModel?.value || 'openrouter/free';
+          const configObj = { or_key: data.access_token, gemini_key: '', groq_key: '', gemini_model: 'gemini-2.5-flash', groq_model: 'openai/gpt-oss-120b' };
+          const { error } = await supabase.from('class_settings').upsert({
+            class_code: classCode,
+            api_key_encrypted: btoa(JSON.stringify(configObj)),
+            ai_model: chosenModel,
+            student_activity: {},
+            doubts_log: [],
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'class_code' });
           if(!error) {
             if(!allClasses.__config) allClasses.__config = {};
             if(!allClasses.__owners) allClasses.__owners = {};
             if(!allClasses.__activity) allClasses.__activity = {};
-            allClasses.__config[classCode] = { k: btoa(data.access_token), m: chosenModel };
+            allClasses.__config[classCode] = { ...configObj, model: chosenModel };
             allClasses.__owners[classCode] = teacherId;
             allClasses.__activity[classCode] = { students: {}, doubts: [] };
           }
         }
-
         showInlineStatus('keyStatus', 'success', '✅ Connected! API Key auto-saved to Class Code.');
         oauthBtn.textContent = '✅ OpenRouter Connected - API Key Saved';
         oauthBtn.style.background = '#22c55e';
@@ -1046,15 +1156,12 @@ async function handleOAuthCallback() {
       oauthBtn.style.pointerEvents = 'auto';
       showInlineStatus('keyStatus', 'error', 'Token exchange failed: ' + err.message);
     }
-
     sessionStorage.removeItem('pkce_verifier');
     sessionStorage.removeItem('pkce_state');
     sessionStorage.removeItem('pkce_class_code');
     window.history.replaceState({}, document.title, window.location.pathname);
     return;
   }
-
-  // No token or code found - might be initial load without OAuth params
   if(!window.location.search.includes('code=') && !window.location.hash.includes('access_token=')) {
     return;
   }
@@ -1062,7 +1169,6 @@ async function handleOAuthCallback() {
 
 // Check for OAuth callback on load (query params or hash fragment)
 if(window.location.search.includes('code=') || window.location.search.includes('access_token=') || window.location.hash.includes('access_token=') || window.location.hash.includes('code=')) {
-  // Wait for Supabase to be ready
   const waitForSupabase = setInterval(() => {
     if(supabaseReady) {
       clearInterval(waitForSupabase);
@@ -1071,7 +1177,7 @@ if(window.location.search.includes('code=') || window.location.search.includes('
   }, 100);
 }
 
-// ============ MCQ QUIZ GENERATOR ============
+// ============ MCQ QUIZ GENERATOR (Teacher tab) ============
 function loadQuizChapters() {
   const select = document.getElementById('quizChapter');
   const list = allClasses[currentCode] || [];
@@ -1092,18 +1198,15 @@ async function generateQuiz() {
   const list = allClasses[currentCode] || [];
   const ch = list.find(c => c.id == chapterId);
   if(!ch){ showInlineStatus('uploadStatus', 'error', '❌ Please select a chapter first'); return; }
-
-  const cfg = (allClasses.__config || {})[currentCode] || {};
-  const key = getClassApiKey(currentCode);
-  if(!key){ showInlineStatus('uploadStatus', 'error', '❌ API Key required. Use 1-Click OAuth or enter manually in Teacher tab.'); return; }
-
+  const k = resolveKeys(currentCode);
+  const key = k.orKey;
+  if(!key){ showInlineStatus('uploadStatus', 'error', '❌ OpenRouter API Key required. Save settings in Teacher tab.'); return; }
   const output = document.getElementById('quizOutput');
   const loading = document.getElementById('quizLoading');
   const questionsDiv = document.getElementById('quizQuestions');
   output.style.display = 'none';
   loading.style.display = 'block';
   questionsDiv.innerHTML = '';
-
   const prompt = `Based ONLY on the following Teacher Notes, generate:
 1. Exactly 5 Multiple Choice Questions (MCQs) with 4 options each (A, B, C, D) and the correct answer marked
 2. Exactly 3 Important Questions with detailed answers
@@ -1121,15 +1224,11 @@ Format as JSON:
 Chapter: ${ch.title}
 Notes:
 ${ch.notes}`;
-
-  // Read ai_model from the same class_settings column saveClassSettings writes to
-  const model = resolveOpenRouterModel(cfg.m || document.getElementById('aiModel')?.value || 'openrouter/free');
-
+  const model = resolveOpenRouterModel((allClasses.__config || {})[currentCode]?.model || aiModel?.value || 'openrouter/free');
   try {
-    const apiUrl = 'https://' + 'openrouter.ai' + '/api/v1/chat/completions';
+    const apiUrl = 'https://openrouter.ai/api/v1/chat/completions';
     const res = await fetch(apiUrl, {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: model,
         messages: [
@@ -1161,8 +1260,6 @@ ${ch.notes}`;
 function renderQuiz(quiz, chapterTitle) {
   const div = document.getElementById('quizQuestions');
   let html = '<div style="font-weight:700;margin-bottom:12px;color:#3730a3">📚 Quiz: ' + chapterTitle + '</div>';
-
-  // MCQs
   html += '<div style="font-weight:700;margin:16px 0 8px;color:#334155">📝 5 MCQs</div>';
   quiz.mcqs?.forEach((mcq, i) => {
     html += '<div class="quiz-q"><b>Q' + (i+1) + '.</b> ' + mcq.question + '</div>';
@@ -1172,14 +1269,11 @@ function renderQuiz(quiz, chapterTitle) {
     });
     if(mcq.explanation) html += '<div style="font-size:12px;color:#64748b;margin-top:4px;margin-bottom:12px"><i>Explanation: </i>' + mcq.explanation + '</div>';
   });
-
-  // Important Q&A
-  html += '<div style="font-weight:700;margin:16px 0 8px;color:#334155">⭐ 3 Important Questions & Answers</div>';
+  html += '<div style="font-weight:700;margin:16px 0 8px;color:#334155">⭐ 3 Important Questions &amp; Answers</div>';
   quiz.important?.forEach((iq, i) => {
     html += '<div class="quiz-q"><b>Q' + (i+1) + '.</b> ' + iq.question + '</div>';
     html += '<div style="padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:12px;white-space:pre-wrap">' + iq.answer + '</div>';
   });
-
   div.innerHTML = html;
 }
 
@@ -1194,7 +1288,7 @@ function copyQuiz() {
     if(mcq.explanation) text += 'Explanation: ' + mcq.explanation + '\n';
     text += '\n';
   });
-  text += '⭐ Important Questions & Answers\n\n';
+  text += '⭐ Important Questions &amp; Answers\n\n';
   currentQuiz.important?.forEach((iq, i) => {
     text += 'Q' + (i+1) + '. ' + iq.question + '\n';
     text += 'A. ' + iq.answer + '\n\n';
@@ -1209,68 +1303,56 @@ function copyQuiz() {
 // ============ ATTENDANCE & DOUBT REPORT ============
 function loadReportClassCodes() {
   const select = document.getElementById('reportClassCode');
-  // Get all class codes from class_settings table
-  const codes = Object.keys(allClasses.__owners || {});
+  const owners = allClasses.__owners || {};
+  const config = allClasses.__config || {};
   select.innerHTML = '<option value="">Select Class Code</option>';
-  codes.forEach(code => {
+  Object.keys(owners).forEach(code => {
+    // Show only teacher-created, active classes; skip dummy/unused classes
+    if(owners[code] !== teacherId) return;
+    const chapters = allClasses[code] || [];
+    const cfg = config[code] || {};
+    const hasSettings = cfg && (cfg.or_key || cfg.gemini_key || cfg.groq_key || cfg.ai_model);
+    if(chapters.length === 0 && !hasSettings) return;
     const opt = document.createElement('option');
-    opt.value = code; opt.textContent = code + (allClasses.__owners?.[code] === teacherId ? ' (Yours)' : '');
+    opt.value = code; opt.textContent = code + ' (Yours)';
     select.appendChild(opt);
   });
-  if(codes.includes(currentCode)) select.value = currentCode;
+  if(currentCode && owners[currentCode] === teacherId) select.value = currentCode;
 }
 
 async function loadAttendanceReport() {
   const code = document.getElementById('reportClassCode').value;
   if(!code) return;
-
   const output = document.getElementById('reportOutput');
   const loading = document.getElementById('reportLoading');
   output.style.display = 'none';
   loading.style.display = 'block';
-
-  // Ensure we have latest data
   await fetchCloud();
-
   const act = (allClasses.__activity || {})[code] || { students: {}, doubts: [] };
   const students = act.students || {};
   const doubts = act.doubts || [];
-  const chapters = allClasses[code] || [];
-
-  // Active students (seen in last 7 days)
   const weekAgo = Date.now() - 7*24*60*60*1000;
   const activeStudents = Object.entries(students)
     .filter(([_, s]) => s.lastSeen > weekAgo)
     .sort((a, b) => b[1].lastSeen - a[1].lastSeen);
-
-  // Weak chapters (most doubts)
   const chapterDoubtCount = {};
-  doubts.forEach(d => {
-    chapterDoubtCount[d.chapter] = (chapterDoubtCount[d.chapter] || 0) + 1;
-  });
+  doubts.forEach(d => { chapterDoubtCount[d.chapter] = (chapterDoubtCount[d.chapter] || 0) + 1; });
   const weakChapters = Object.entries(chapterDoubtCount)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5);
-
-  // Recent doubts
   const recentDoubts = doubts.slice(-10).reverse();
-
-  // Render
   document.getElementById('activeStudents').textContent = activeStudents.length
     ? activeStudents.map(([id, s]) => {
         const chaptersList = Object.entries(s.chapters || {}).map(([ch, cnt]) => ch + ' (' + cnt + ')').join(', ');
         return '🟢 ' + id.slice(0,8) + ' — Last: ' + new Date(s.lastSeen).toLocaleString() + ' | Doubts: ' + s.doubts + ' | Chapters: ' + (chaptersList || '—');
       }).join('\n')
     : 'No active students in last 7 days';
-
   document.getElementById('weakChapters').textContent = weakChapters.length
     ? weakChapters.map(([ch, cnt]) => '🔴 ' + ch + ' — ' + cnt + ' doubts').join('\n')
     : 'No doubt data yet';
-
   document.getElementById('recentDoubts').textContent = recentDoubts.length
     ? recentDoubts.map(d => '💬 ' + d.studentId.slice(0,8) + ' | ' + d.chapter + '\n   "' + d.question.slice(0,80) + (d.question.length>80?'...':'') + '"\n   ' + new Date(d.time).toLocaleString()).join('\n\n')
     : 'No recent doubts';
-
   loading.style.display = 'none';
   output.style.display = 'block';
 }
@@ -1279,492 +1361,362 @@ function refreshReport() {
   loadAttendanceReport();
 }
 
+// Safe visuals helper
+function refreshVisuals() {
+  if(typeof renderMathInElement === 'function') {
+    try { renderMathInElement(document.body, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }], throwOnError: false }); } catch(e){}
+  }
+  if(typeof mermaid !== 'undefined') { try { mermaid.run().catch(() => {}); } catch(e){} }
+}
+
+// ============ STUDENT TOOLS (inserted once, below the question input) ============
+// 5 working tools: Camera, Photo, Mic, Listen, Student 5-MCQ Live Test
+function initStudentTools(){
+  const qInp = document.getElementById('qInput');
+  if(!qInp || document.getElementById('aiTools')) return;
+  const tb = document.createElement('div');
+  tb.id = 'aiTools';
+  tb.style.cssText = 'margin:10px 0;border:1px solid #e2e8f0;border-radius:10px;padding:10px;background:#fff;';
+  tb.innerHTML = '' +
+    '<img id="toolPreview" style="max-width:100%;max-height:140px;display:none;margin-bottom:8px;border-radius:8px;">' +
+    '<input type="file" id="toolCamera" accept="image/*" capture="environment" style="display:none;">' +
+    '<input type="file" id="toolGallery" accept="image/*" style="display:none;">' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+    '<button type="button" id="btnCamera" style="flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;">📷 Camera</button>' +
+    '<button type="button" id="btnGallery" style="flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;">🖼️ Photo</button>' +
+    '<button type="button" id="btnMic" style="flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;">🎤 Mic</button>' +
+    '<button type="button" id="btnListen" style="flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;">🔊 Listen</button>' +
+    '<button type="button" id="btnQuiz" style="flex:1;min-width:48%;padding:10px;background:#2563eb;color:#fff;border:none;border-radius:8px;font-weight:bold;">📝 Student 5-MCQ Live Test</button>' +
+    '</div>' +
+    '<div id="toolModal" style="display:none;padding:12px;border:2px solid #2563eb;border-radius:10px;margin-top:8px;background:#f8fafc;"></div>';
+// Keep the Camera/Photo/Mic/Listen/5-MCQ toolbar neatly below the Ask button so
+// the question input stays right under the chat messages.
+  qInp.parentNode.insertBefore(tb, askBtn.nextSibling);
+
+  const loadImg = (e) => {
+    const f = e.target.files[0]; if(!f) return;
+    const r = new FileReader();
+    r.onload = (ev) => {
+      studentImage = ev.target.result;
+      const p = document.getElementById('toolPreview');
+      p.src = ev.target.result;
+      p.style.display = 'block';
+    };
+    r.readAsDataURL(f);
+  };
+  document.getElementById('toolCamera').onchange = loadImg;
+  document.getElementById('toolGallery').onchange = loadImg;
+
+  document.getElementById('btnCamera').onclick = () => document.getElementById('toolCamera').click();
+  document.getElementById('btnGallery').onclick = () => document.getElementById('toolGallery').click();
+
+  document.getElementById('btnMic').onclick = () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if(!SR) return alert('Browser mein Voice support nahi hai.');
+    const rec = new SR();
+    rec.lang = 'hi-IN';
+    rec.onresult = (ev) => { qInp.value = ev.results[0][0].transcript; };
+    rec.onerror = () => {};
+    rec.start();
+  };
+
+  document.getElementById('btnListen').onclick = () => {
+    if(!lastAiAnswer) return alert('Pahale koi jawaab poochein.');
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(lastAiAnswer.replace(/[#*`$]/g, ''));
+    u.lang = 'hi-IN';
+    window.speechSynthesis.speak(u);
+  };
+
+  document.getElementById('btnQuiz').onclick = runStudentQuiz;
+}
+
+// Student 5-MCQ Live Test - priority: Gemini -> Groq -> OpenRouter (automatic fallback if one API fails or rate-limits)
+async function runStudentQuiz(){
+  const k = resolveKeys(currentCode);
+  if(!k.geminiKey && !k.groqKey && !k.orKey){
+    return alert('Pahale Teacher Tab mein koi bhi 1 API Key (Gemini, Groq, ya OpenRouter) daalein aur Save karein!');
+  }
+  const modal = document.getElementById('toolModal');
+  modal.style.display = 'block';
+  modal.innerHTML = '⏳ 5 MCQs taiyaar ho rahe hain...';
+  const list = allClasses[currentCode] || [];
+  const selectedId = chapterSelect ? chapterSelect.value : null;
+  const ch = selectedId ? list.find(c => c.id == selectedId) : null;
+  if(!ch || !ch.notes){ return alert('Pehle apna Class Code Join karein aur Chapter/Notes chunein, taaki MCQs wahi se ban sakein!'); }
+  let context = ch.notes;
+  if(ch.notes.length > 2000){
+    const maxStart = ch.notes.length - 2000;
+    const start = Math.floor(Math.random() * (maxStart + 1)); // random start index 0 to (length - 2000)
+    context = ch.notes.slice(start, start + 2000);
+  }
+  const promptTxt = 'You are an expert teacher. Create exactly 5 MCQs STRICTLY based ONLY on the Teacher Notes below. Do NOT use any outside or general knowledge. All questions/options must come from these notes only.\nEach MCQ must have exactly 4 options (A, B, C, D). Return ONLY a valid JSON array: [{"q":"question text","options":["A) ...","B) ...","C) ...","D) ..."],"ans":0}] where "ans" is the option index (0-3) of the correct answer. Write everything in Hindi/Hinglish.\n\nChapter: ' + ch.title + '\n\nTeacher Notes:\n' + context;
+
+  // API attempts in priority order: 1. Gemini  2. Groq  3. OpenRouter
+  const attempts = [];
+  if(k.geminiKey){
+    attempts.push({
+      name: 'Google ' + k.geminiModel,
+      run: async () => {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + k.geminiModel + ':generateContent?key=' + k.geminiKey, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: [{ text: promptTxt }] }] })
+        });
+        if(!r.ok){
+          const t = await r.text().catch(() => '');
+          throw new Error('Gemini HTTP ' + r.status + (t ? ' - ' + t.slice(0, 120) : ''));
+        }
+        const d = await r.json();
+        return d.candidates[0].content.parts[0].text || '';
+      }
+    });
+  }
+  if(k.groqKey){
+    attempts.push({
+      name: 'Groq ' + k.groqModel,
+      run: async () => {
+        const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST', headers: { 'Authorization': 'Bearer ' + k.groqKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: k.groqModel, messages: [{ role: 'user', content: promptTxt }] })
+        });
+        if(!r.ok){
+          const t = await r.text().catch(() => '');
+          throw new Error('Groq HTTP ' + r.status + (t ? ' - ' + t.slice(0, 120) : ''));
+        }
+        const d = await r.json();
+        return d.choices[0].message.content || '';
+      }
+    });
+  }
+  if(k.orKey){
+    attempts.push({
+      name: 'OpenRouter',
+      run: async () => {
+        let lastErr = null;
+        for(let retry = 0; retry < 2; retry++){
+          try {
+            const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+              method: 'POST', headers: { 'Authorization': 'Bearer ' + k.orKey, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ model: 'openrouter/free', messages: [{ role: 'user', content: promptTxt }] })
+            });
+            if(r.status === 429){
+              let errData = null;
+              try { errData = await r.json(); } catch(e){}
+              throw new Error(openRouterErrorMessage(r, errData));
+            }
+            if(!r.ok){
+              let errData = null;
+              try { errData = await r.json(); } catch(e){}
+              throw new Error(openRouterErrorMessage(r, errData));
+            }
+            const d = await r.json();
+            return d.choices[0].message.content || '';
+          } catch(e){
+            lastErr = e;
+            const isFetchFail = e.message && e.message.includes('Failed to fetch');
+            const isRateLimit = e.message && /rate limit|429|too many requests/i.test(e.message);
+            if((isFetchFail || isRateLimit) && retry === 0){
+              continue; // retry once with model openrouter/free
+            }
+            throw e;
+          }
+        }
+        throw lastErr;
+      }
+    });
+  }
+
+  let raw = '';
+  let used = '';
+  let lastError = '';
+  for(const attempt of attempts){
+    try {
+      raw = await attempt.run();
+      used = attempt.name;
+      break;
+    } catch(e){
+      lastError = e.message;
+      console.warn(attempt.name + ' quiz attempt failed:', e);
+    }
+  }
+
+  if(!raw){
+    modal.innerHTML = '❌ Quiz error: ' + (lastError || 'All APIs failed. Check API keys / internet connection.') + '<br><button type="button" onclick="runStudentQuiz()" style="margin-top:8px;padding:8px 14px;border-radius:8px;border:none;background:#2563eb;color:#fff;font-weight:bold">Try Again</button>';
+    return;
+  }
+
+  let qs;
+  try {
+    const jsonMatch = raw.match(/\[[\s\S]*\]/);
+    if(!jsonMatch) throw new Error('Invalid quiz format - no JSON array found');
+    qs = JSON.parse(jsonMatch[0]);
+    if(!Array.isArray(qs) || qs.length === 0) throw new Error('Invalid quiz format');
+  } catch(e){
+    modal.innerHTML = '❌ Quiz error: ' + e.message + '<br><button type="button" onclick="runStudentQuiz()" style="margin-top:8px;padding:8px 14px;border-radius:8px;border:none;background:#2563eb;color:#fff;font-weight:bold">Try Again</button>';
+    return;
+  }
+
+  window._quizQs = qs;
+  window._quizAns = {};
+  modal.innerHTML = '<b>📝 5-MCQ Live Test (' + used + ')</b><br><br>' + qs.map((item, i) =>
+    '<div style="margin-bottom:10px;"><div><b>' + (i+1) + '. ' + item.q + '</b></div>' +
+    item.options.map((o, j) => '<label class="live-opt"><input type="radio" name="q_' + i + '" value="' + j + '" onclick="window._quizAns[' + i + ']=' + j + '"> <span>' + o + '</span></label>').join('') + '</div>'
+  ).join('') +
+  '<button type="button" onclick="submitQuizScore()" style="background:#16a34a;color:#fff;border:none;padding:10px;border-radius:8px;width:100%;font-weight:bold;margin-top:6px;">Submit &amp; Score Dekhein</button>' +
+  '<button type="button" onclick="closeQuiz()" style="background:#64748b;color:#fff;border:none;padding:10px;border-radius:8px;width:100%;font-weight:bold;margin-top:6px;">❌ Close Quiz</button>';
+}
+
+window.submitQuizScore = function(){
+  let s = 0;
+  const qs = window._quizQs || [];
+  const ans = window._quizAns || {};
+  const list = allClasses[currentCode] || [];
+  const ch = chapterSelect ? list.find(c => c.id == chapterSelect.value) : null;
+  qs.forEach((q, i) => {
+    const correctIdx = q.ans;
+    const selectedIdx = ans[i];
+    if(selectedIdx === correctIdx) s++;
+    const radios = document.querySelectorAll('input[name="q_' + i + '"]');
+    radios.forEach((rb, j) => {
+      const label = rb.parentElement;
+      if(!label) return;
+      label.classList.remove('correct','incorrect');
+      rb.disabled = true;
+      if(j === correctIdx){
+        label.classList.add('correct');
+      } else if(selectedIdx !== null && selectedIdx !== undefined && j === selectedIdx && selectedIdx !== correctIdx){
+        label.classList.add('incorrect');
+      }
+    });
+  });
+  const chapterName = ch ? ch.title : 'Unknown Chapter';
+  alert('🎉 Aapka Score: ' + s + ' / ' + qs.length);
+  // Save attempt to Supabase (localStorage fallback) and refresh the history list
+  saveQuizAttempt(chapterName, s, qs.length);
+  // Disable submit so the same attempt is not saved twice; student can Close after checking green/red answers
+  const sb = document.getElementById('toolModal')?.querySelector('button[onclick*="submitQuizScore"]');
+  if(sb){ sb.disabled = true; sb.textContent = '✅ Score Saved: ' + s + '/' + qs.length; sb.style.background = '#22c55e'; }
+};
+
+function closeQuiz(){
+  const modal = document.getElementById('toolModal');
+  if(!modal) return;
+  modal.style.display = 'none';
+  modal.innerHTML = '';
+  window._quizQs = null;
+  window._quizAns = {};
+}
+
+// ============ QUIZ SCORE HISTORY (Supabase + localStorage fallback) ============
+function quizHistoryStorageKey(){
+  return 'classai_quiz_history_' + (currentCode || 'global');
+}
+function getQuizHistoryLocal(){
+  try { return JSON.parse(localStorage.getItem(quizHistoryStorageKey()) || '[]'); } catch(e){ return []; }
+}
+function setQuizHistoryLocal(arr){
+  try { localStorage.setItem(quizHistoryStorageKey(), JSON.stringify(arr)); } catch(e){}
+}
+
+// Save one completed quiz attempt: Date/Time, Chapter Name, Score like 4/5
+async function saveQuizAttempt(chapter, score, total){
+  const entry = {
+    id: 'q_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
+    class_code: currentCode || '',
+    chapter: chapter || 'Unknown Chapter',
+    score: score + '/' + total,
+    score_num: score,
+    total: total,
+    date_time: new Date().toISOString(),
+    date: new Date().toISOString().slice(0, 10),
+    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  };
+  let saved = false;
+  if(supabaseReady){
+    try {
+      const { error } = await supabase.from('quiz_scores').insert([entry]);
+      if(!error){ saved = true; }
+      else { console.warn('Supabase quiz_scores insert failed:', error); }
+    } catch(e){ console.warn('Supabase quiz_scores insert failed, using local fallback', e); }
+  }
+  if(!saved){
+    const h = getQuizHistoryLocal();
+    h.unshift(entry);
+    setQuizHistoryLocal(h);
+  }
+  renderQuizHistory();
+}
+
+// Display history list; optional Date filter; merges Supabase + localStorage
+async function renderQuizHistory(){
+  const listEl = document.getElementById('quizHistoryList');
+  if(!listEl) return;
+  let history = [];
+  if(supabaseReady){
+    try {
+      const { data, error } = await supabase.from('quiz_scores').select('*').eq('class_code', currentCode || '').order('date_time', { ascending: false });
+      if(!error && data){ history = data; }
+      else if(error){ console.warn('Supabase quiz_scores fetch failed:', error); }
+    } catch(e){ console.warn('Supabase quiz_scores fetch failed:', e); }
+  }
+  const localHist = getQuizHistoryLocal();
+  const byId = {};
+  [...history, ...localHist].forEach(e => { if(e && e.id) byId[e.id] = e; });
+  history = Object.values(byId).sort((a, b) => String(b.date_time || '').localeCompare(String(a.date_time || '')));
+  const filter = document.getElementById('quizDateFilter') ? document.getElementById('quizDateFilter').value : '';
+  if(filter){ history = history.filter(h => (h.date || (h.date_time || '').slice(0, 10)) === filter); }
+  if(!history.length){
+    listEl.innerHTML = '<p style="font-size:12px;color:#64748b;padding:10px">Abhi koi quiz history nahi hai. Ek 5-MCQ Live Test dein aur score save karein.</p>';
+    return;
+  }
+  let html = '<table style="width:100%;border-collapse:collapse;font-size:13px">';
+  html += '<thead><tr><th style="text-align:left;padding:6px;border-bottom:1px solid #e2e8f0">Date / Time</th><th style="text-align:left;padding:6px;border-bottom:1px solid #e2e8f0">Chapter</th><th style="text-align:left;padding:6px;border-bottom:1px solid #e2e8f0">Score</th></tr></thead><tbody>';
+  history.forEach(h => {
+    const dt = h.date_time ? new Date(h.date_time).toLocaleString() : (h.date + ' ' + (h.time || ''));
+    html += '<tr><td style="padding:6px;border-bottom:1px solid #f1f5f9">' + dt + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9">' + h.chapter + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;font-weight:bold">' + h.score + '</td></tr>';
+  });
+  html += '</tbody></table>';
+  listEl.innerHTML = html;
+}
+
+function clearQuizHistory(){
+  if(!confirm('Sabhi quiz history delete karna chahte ho?')) return;
+  setQuizHistoryLocal([]);
+  if(supabaseReady){
+    supabase.from('quiz_scores').delete().eq('class_code', currentCode || '').then(() => {}).catch(() => {});
+  }
+  renderQuizHistory();
+}
+
 // Initialize app
 initializeApp();
+initStudentTools();
 
-</script>
-<script>
-(function() {
-  window.studentUploadedImage = null;
-  window.pdfPageDiagrams = [];
-  window.lastSpokenAnswer = "";
-
-  window.addEventListener("DOMContentLoaded", () => {
-    ["gemini_api_key:geminiApiKeyInput","gemini_model:geminiModelSelect","groq_api_key:groqApiKeyInput","groq_model:groqModelSelect"].forEach(pair => {
-      const [k, id] = pair.split(":"); const v = localStorage.getItem(k);
-      if (v && document.getElementById(id)) document.getElementById(id).value = v;
-    });
-    if (window.mermaid) mermaid.initialize({ startOnLoad: false });
-  });
-
-  document.addEventListener("click", function(e) {
-    const btn = e.target.closest("button, div, span");
-    if (btn && btn.textContent && btn.textContent.includes("Teacher Upload Notes")) {
-      const savedPin = localStorage.getItem("classai_teacher_pin");
-      if (!savedPin) {
-        const p = prompt("Suraksha ke liye apna Teacher PIN / Password set karein (jitna man utna lamba):");
-        if (p && p.trim().length > 0) { localStorage.setItem("classai_teacher_pin", p.trim()); sessionStorage.setItem("teacher_unlocked", "1"); alert("✅ Teacher PIN set ho gaya!"); }
-        else { e.stopImmediatePropagation(); }
-      } else if (!sessionStorage.getItem("teacher_unlocked")) {
-        const entered = prompt("Teacher Tab kholne ke liye apna PIN / Password daalein:");
-        if (entered === savedPin) { sessionStorage.setItem("teacher_unlocked", "1"); }
-        else { e.stopImmediatePropagation(); if (entered !== null) alert("❌ Galat PIN!"); }
-      }
+async function initializeApp() {
+  try {
+    await initSupabase();
+    supabaseReady = true;
+    console.log('Supabase initialized');
+    joinCode.value = currentCode;
+    tClassCode.value = currentCode;
+    apiKey.value = localStorage.getItem('or_key') || '';
+    restoreSavedKeys();
+    if(currentCode) {
+      liveBadge.textContent = 'Loading...';
+      liveBadge.className = 'status-badge status-warning';
+      await fetchCloud();
+      await renderQuizHistory();
+      checkClassExpiry(currentCode);
+      showInlineStatus('uploadStatus', 'success', `✅ Auto-loaded Class Code: ${currentCode}`);
     }
-  }, true);
-
-  document.addEventListener("change", async function(e) {
-    if (e.target && e.target.type === "file" && e.target.accept && e.target.accept.includes("pdf")) {
-      const file = e.target.files[0]; if (!file || !window.pdfjsLib) return;
-      try {
-        pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cloudflare.com";
-        const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
-        window.pdfPageDiagrams = [];
-        for (let i = 1; i <= Math.min(pdf.numPages, 4); i++) {
-          const page = await pdf.getPage(i); const vp = page.getViewport({ scale: 1.2 });
-          const canvas = document.createElement("canvas"); canvas.width = vp.width; canvas.height = vp.height;
-          await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
-          window.pdfPageDiagrams.push(canvas.toDataURL("image/jpeg", 0.7));
-        }
-      } catch (err) {}
-    }
-  });
-
-  window.handleStudentPhoto = function(e) {
-    const file = e.target.files[0]; if (!file) return;
-    const reader = new FileReader();
-    reader.onload = function(ev) {
-      window.studentUploadedImage = ev.target.result;
-      const prev = document.getElementById("studentPhotoPreview"); if (prev) { prev.src = ev.target.result; prev.style.display = "block"; }
-    };
-    reader.readAsDataURL(file);
-  };
-
-  window.startStudentVoice = function() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return alert("Browser mein Voice support nahi hai.");
-    const rec = new SR(); rec.lang = "hi-IN";
-    const b = document.getElementById("voiceMicBtn"); if (b) b.innerText = "Listening...";
-    rec.onresult = (ev) => {
-      const inp = document.querySelector("input[placeholder*='Apna sawaal']") || document.querySelector("input[type='text']:not([id*='Code'])");
-      if (inp) inp.value = ev.results[0][0].transcript; if (b) b.innerText = "🎤 Mic";
-    };
-    rec.onerror = () => { if (b) b.innerText = "🎤 Mic"; }; rec.start();
-  };
-
-  window.speakAiResponse = function() {
-    if (!window.lastSpokenAnswer) return alert("Pahale koi jawaab poochein.");
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(window.lastSpokenAnswer.replace(/[#*`$]/g, ""));
-    u.lang = "hi-IN"; window.speechSynthesis.speak(u);
-  };
-  window.launchStudentLiveQuiz = async function() {
-    const modal = document.getElementById("liveQuizModal");
-    const gk = (document.getElementById("geminiApiKeyInput")?.value || localStorage.getItem("gemini_api_key") || "").trim();
-    if (!gk) return alert("Quiz ke liye Teacher Tab mein Google Gemini API Key save karein.");
-    modal.style.display = "block"; modal.innerHTML = "5 MCQs taiyaar ho rahe hain...";
-    const notesEl = document.querySelector("textarea");
-    const context = notesEl && notesEl.value ? notesEl.value.slice(0, 4000) : "General Science and Maths";
-    const prompt = 'Create 5 MCQs in Hindi/Hinglish. Return ONLY valid JSON array: [{"q":"...","options":["A","B","C","D"],"ans":0}]
-Topic: ' + context;
-    try {
-      const res = await fetch("https://googleapis.com" + gk, {
-        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-      });
-      const data = await res.json();
-      let txt = data.candidates[0].content.parts[0].text.replace(/```json|```/g, "").trim();
-      const qs = JSON.parse(txt); window._quizQs = qs; window._quizAns = {};
-      modal.innerHTML = "<b>5-MCQ Live Test:</b><br><br>" + qs.map((item, i) =>
-        '<div style="margin-bottom:10px;"><div><b>' + (i+1) + '. ' + item.q + '</b></div>' +
-        item.options.map((o, j) => '<label style="display:block;margin:4px 0;"><input type="radio" name="q_' + i + '" onclick="window._quizAns[' + i + ']=' + j + '"> ' + o + '</label>').join("") + '</div>'
-      ).join("") + '<button type="button" onclick="let s=0;window._quizQs.forEach((q,i)=>{if(window._quizAns[i]===q.ans)s++;});alert(\'Aapka Score: \'+s+\' / \'+window._quizQs.length);" style="background:#16a34a;color:white;border:none;padding:10px;border-radius:8px;width:100%;font-weight:bold;">Submit & Score Dekhein</button>';
-    } catch (e) { modal.innerHTML = "Quiz error: " + e.message; }
-  };
-
-  const origFetch = window.fetch;
-  window.fetch = async function(url, options) {
-    if (typeof url === "string" && url.includes("openrouter.ai/api/v1/chat/completions") && options && options.body) {
-      try {
-        const bodyObj = JSON.parse(options.body);
-        const lastUserText = (bodyObj.messages || []).map(m => typeof m.content === "string" ? m.content : "").join("
-").trim();
-        const codeInput = document.querySelector("input[value*='CLASS'], input[id*='Code']");
-        const classCode = codeInput ? codeInput.value.trim().toUpperCase() : "CLASS30";
-
-        if (!window.studentUploadedImage && typeof supabase !== "undefined" && supabase && lastUserText) {
-          const shortQ = lastUserText.slice(-300).toLowerCase();
-          const { data: cached } = await supabase.from("qa_cache").select("answer").eq("class_code", classCode).eq("question", shortQ).limit(1);
-          if (cached && cached.length > 0) {
-            window.lastSpokenAnswer = cached[0].answer; setTimeout(renderVisuals, 300);
-            return new Response(JSON.stringify({ choices: [{ message: { content: "⚡ [Saved Answer - 0 Token]\n\n" + cached[0].answer } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
-          }
-        }
-
-        const enhancedPrompt = lastUserText + '
-
-[Maths equations ke liye LaTeX ($...$ ya $$...$$) use karein. Agar diagram zaroori ho toh ```mermaid ... ``` mein banayein. Agar graph zaroori ho toh ```chartjs {"type":"line","data":...} ``` mein valid JSON dein.]';
-
-        // 1. Try Google Gemini First (3.5 / 3)
-        const geminiKey = (document.getElementById("geminiApiKeyInput")?.value || localStorage.getItem("gemini_api_key") || "").trim();
-        const geminiModel = document.getElementById("geminiModelSelect")?.value || localStorage.getItem("gemini_model") || "gemini-3.5-flash";
-        if (geminiKey) {
-          const parts = [{ text: enhancedPrompt }];
-          if (window.studentUploadedImage) parts.push({ inline_data: { mime_type: "image/jpeg", data: window.studentUploadedImage.split(",")[1] } });
-          else if (window.pdfPageDiagrams?.length) window.pdfPageDiagrams.slice(0, 2).forEach(img => parts.push({ inline_data: { mime_type: "image/jpeg", data: img.split(",")[1] } }));
-
-          const gRes = await origFetch("https://googleapis.com" + geminiModel + ":generateContent?key=" + geminiKey, {
-            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts }] })
-          });
-          if (gRes.ok) {
-            const gData = await gRes.json(); const reply = gData.candidates[0].content.parts[0].text;
-            window.lastSpokenAnswer = reply; window.studentUploadedImage = null;
-            const prev = document.getElementById("studentPhotoPreview"); if (prev) prev.style.display = "none";
-            if (typeof supabase !== "undefined" && supabase && lastUserText) supabase.from("qa_cache").insert([{ class_code: classCode, question: lastUserText.slice(-300).toLowerCase(), answer: reply }]).then(()=>{});
-            setTimeout(renderVisuals, 400);
-            return new Response(JSON.stringify({ choices: [{ message: { content: "🚀 [Google " + geminiModel + "]\n\n" + reply } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
-          }
-        }
-
-        // 2. Try Groq Second (Super Fast Fallback)
-        const groqKey = (document.getElementById("groqApiKeyInput")?.value || localStorage.getItem("groq_api_key") || "").trim();
-        const groqModel = document.getElementById("groqModelSelect")?.value || localStorage.getItem("groq_model") || "openai/gpt-oss-120b";
-        if (groqKey && !window.studentUploadedImage) {
-          const grRes = await origFetch("https://groq.com", {
-            method: "POST", headers: { "Authorization": "Bearer " + groqKey, "Content-Type": "application/json" },
-            body: JSON.stringify({ model: groqModel, messages: [{ role: "user", content: enhancedPrompt }] })
-          });
-          if (grRes.ok) {
-            const grData = await grRes.json(); const reply = grData.choices[0].message.content;
-            window.lastSpokenAnswer = reply;
-            if (typeof supabase !== "undefined" && supabase && lastUserText) supabase.from("qa_cache").insert([{ class_code: classCode, question: lastUserText.slice(-300).toLowerCase(), answer: reply }]).then(()=>{});
-            setTimeout(renderVisuals, 400);
-            return new Response(JSON.stringify({ choices: [{ message: { content: "⚡ [Groq Fast]\n\n" + reply } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
-          }
-        }
-      } catch (err) {}
-    }
-    // 3. OpenRouter Third (Final Fallback)
-    const response = await origFetch.apply(this, arguments);
-    if (typeof url === "string" && url.includes("openrouter.ai/api/v1/chat/completions")) setTimeout(renderVisuals, 500);
-    return response;
-  };
-
-  function renderVisuals() {
-    if (window.renderMathInElement) renderMathInElement(document.body, { delimiters: [{ left: "$$", right: "$$", display: true }, { left: "$", right: "$", display: false }], throwOnError: false });
-    document.querySelectorAll("pre code.language-mermaid, code.language-mermaid").forEach(b => { const d = document.createElement("div"); d.className = "mermaid"; d.textContent = b.textContent; b.parentElement.replaceWith(d); });
-    if (window.mermaid) mermaid.run().catch(()=>{});
-    document.querySelectorAll("pre code.language-chartjs, code.language-chartjs").forEach(b => { try { const cfg = JSON.parse(b.textContent); const c = document.createElement("canvas"); b.parentElement.replaceWith(c); new Chart(c.getContext("2d"), cfg); } catch(e) {} });
-  }
-})();
-</script>
-
-
-
-
-<!-- V3_START -->
-<script src="https://cloudflare.com"></script>
-<script src="https://jsdelivr.net"></script>
-<link rel="stylesheet" href="https://jsdelivr.net">
-<script src="https://jsdelivr.net"></script>
-<script src="https://jsdelivr.net"></script>
-<script src="https://jsdelivr.net"></script>
-<script src="https://jsdelivr.net"></script>
-<script>
-function initV3() {
-    document.querySelectorAll("input").forEach(el => {
-      if ((el.placeholder||"").includes("AIzaSy")) {
-        el.value = localStorage.getItem("gemini_api_key") || el.value;
-        el.addEventListener("input", () => localStorage.setItem("gemini_api_key", el.value.trim()));
-      }
-      if ((el.placeholder||"").includes("gsk_")) {
-        el.value = localStorage.getItem("groq_api_key") || el.value;
-        el.addEventListener("input", () => localStorage.setItem("groq_api_key", el.value.trim()));
-      }
-    });
-    
-  if (window.mermaid) mermaid.initialize({ startOnLoad: false });
-  const orInp = Array.from(document.querySelectorAll("input,textarea")).find(i => (i.placeholder||"").includes("sk-or") || i.type === "password");
-  if (false) {
-    const box = document.createElement("div"); box.id = "geminiBoxV3";
-    box.style.cssText = "background:#ecfdf5;border:2px solid #10b981;padding:12px;border-radius:10px;margin:12px 0;";
-    box.innerHTML = "<b style=color:#065f46;>⚡ 1. Google Gemini API Key (Priority 1 - Fast Free):</b><br>" +
-      "<input type=password id=gKeyV3 placeholder=AIzaSy... style=width:100%;padding:10px;margin:6px 0;border-radius:8px;border:1px solid #10b981;>" +
-      "<select id=gModV3 style=width:100%;padding:10px;margin-bottom:8px;border-radius:8px;>" +
-      "<option value=gemini-2.5-flash>Gemini 2.5 Flash (Fast + Vision + Diagrams)</option>" +
-      "<option value=gemini-3.5-flash>Gemini 3.5 Flash (Latest Fast)</option>" +
-      "<option value=gemini-3-flash-preview>Gemini 3 Flash</option>" +
-      "<option value=gemini-2.0-flash>Gemini 2.0 Flash</option></select>" +
-      "<b style=color:#1e40af;>🚀 2. Groq API Key (Priority 2 - Super Fast Backup):</b><br>" +
-      "<input type=password id=grKeyV3 placeholder=gsk_... style=width:100%;padding:10px;margin:6px 0;border-radius:8px;border:1px solid #3b82f6;>" +
-      "<select id=grModV3 style=width:100%;padding:10px;margin-bottom:8px;border-radius:8px;>" +
-      "<option value=openai/gpt-oss-120b>GPT-OSS 120B (Groq Free)</option>" +
-      "<option value=qwen/qwen3.8-27b>Qwen 3.8 27B (Maths/Science)</option></select>" +
-      "<button type=button id=pinBtnV3 style=width:100%;padding:10px;background:#065f46;color:#fff;border:none;border-radius:8px;font-weight:bold;>🔑 Teacher PIN Set / Change Karein</button>";
-    orInp.parentNode.insertBefore(box, orInp);
-    ["gemini_api_key:gKeyV3","gemini_model:gModV3","groq_api_key:grKeyV3","groq_model:grModV3"].forEach(p=>{
-      const [k,id]=p.split(":"); const el=document.getElementById(id);
-      if(localStorage.getItem(k)) el.value=localStorage.getItem(k);
-      el.onchange=e=>localStorage.setItem(k,e.target.value.trim());
-    });
-    document.getElementById("pinBtnV3").onclick=()=>{const np=prompt("Teacher PIN daalein (jitna man utna lamba):");if(np&&np.trim()){localStorage.setItem("classai_teacher_pin",np.trim());alert("✅ PIN Saved!");}};
-  }
-  const askBtn = Array.from(document.querySelectorAll("button")).find(b => (b.textContent||"").includes("Jawaab Poochein")); const qInp = askBtn ? askBtn.parentNode.querySelector("input,textarea") : null;
-  if (qInp && !document.getElementById("toolsV3")) {
-    const tb = document.createElement("div"); tb.id = "toolsV3"; tb.style.margin = "10px 0";
-    tb.innerHTML = "<img id=prevV3 style=max-width:100%;max-height:140px;display:none;margin-bottom:8px;border-radius:8px;>" +
-      "<input type=file id=camV3 accept=image/* capture=environment style=display:none;>" +
-      "<input type=file id=galV3 accept=image/* style=display:none;>" +
-      "<div style=display:flex;gap:6px;flex-wrap:wrap;>" +
-      "<button type=button onclick=document.getElementById('camV3').click() style=flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;>📷 Camera</button>" +
-      "<button type=button onclick=document.getElementById('galV3').click() style=flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;>🖼️ Photo</button>" +
-      "<button type=button id=micV3 style=flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;>🎤 Mic</button>" +
-      "<button type=button id=spkV3 style=flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;>🔊 Listen</button>" +
-      "<button type=button id=quizV3 style=width:100%;padding:10px;margin-top:6px;background:#2563eb;color:#fff;border:none;border-radius:8px;font-weight:bold;>📝 Student 5-MCQ Live Test</button></div>" +
-      "<div id=qModalV3 style=display:none;padding:12px;border:2px solid #2563eb;border-radius:10px;margin-top:8px;background:#f8fafc;></div>";
-    qInp.parentNode.insertBefore(tb, qInp);
-    const loadImg=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{window.sImgV3=ev.target.result;const p=document.getElementById("prevV3");p.src=ev.target.result;p.style.display="block";};r.readAsDataURL(f);};
-    document.getElementById("camV3").onchange=loadImg; document.getElementById("galV3").onchange=loadImg;
-    document.getElementById("micV3").onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return alert("Mic support nahi hai");const rec=new SR();rec.lang="hi-IN";rec.onresult=e=>qInp.value=e.results[0][0].transcript;rec.start();};
-    document.getElementById("spkV3").onclick=()=>{if(!window.lastAnsV3)return alert("Pahale koi jawaab poochein");speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(window.lastAnsV3.replace(/[#*`$]/g,""));u.lang="hi-IN";speechSynthesis.speak(u);};
-    document.getElementById("quizV3").onclick=async()=>{
-      
-      const gk = localStorage.getItem("gemini_api_key") || (Array.from(document.querySelectorAll("input")).find(i=>(i.placeholder||"").includes("AIzaSy"))?.value||"").trim();
-      const grk = localStorage.getItem("groq_api_key") || (Array.from(document.querySelectorAll("input")).find(i=>(i.placeholder||"").includes("gsk_"))?.value||"").trim();
-      const ork = localStorage.getItem("openrouter_api_key") || localStorage.getItem("api_key") || (Array.from(document.querySelectorAll("input")).find(i=>(i.placeholder||"").includes("sk-or"))?.value||"").trim();
-      if(!gk && !grk && !ork) return alert("Pahale Teacher Tab mein koi bhi 1 API Key (Gemini, Groq, ya OpenRouter) daalein!");
-      const qm=document.getElementById("qModalV3");qm.style.display="block";qm.innerHTML="⏳ 5 MCQs taiyaar ho rahe hain...";
-      const txt=(document.querySelector("textarea")?.value||"Science and Maths").slice(0,3500);
-      const promptTxt="Create 5 MCQs in Hindi/Hinglish. Return ONLY JSON array: [{\"q\":\"...\",\"options\":[\"A\",\"B\",\"C\",\"D\"],\"ans\":0}]\n"+txt;
-      let raw="";
-      if(gk){
-        const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+gk,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:promptTxt}]}]})});
-        const d=await r.json(); raw=d.candidates[0].content.parts[0].text;
-      } else if(grk){
-        const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+grk,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-120b",messages:[{role:"user",content:promptTxt}]})});
-        const d=await r.json(); raw=d.choices[0].message.content;
-      } else {
-        const r=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+ork,"Content-Type":"application/json"},body:JSON.stringify({model:"nvidia/nemotron-3-nano-30b-a3b:free",messages:[{role:"user",content:promptTxt}]})});
-        const d=await r.json(); raw=d.choices[0].message.content;
-      }
-      const qs=JSON.parse(raw.replace(/```json|```/g,"").trim());
-      window._qs=qs;window._qa={};
-      qm.innerHTML=qs.map((it,i)=>"<b>"+(i+1)+". "+it.q+"</b><br>"+it.options.map((o,j)=>"<label style=display:block;margin:4px 0;><input type=radio name=q"+i+" onclick=window._qa["+i+"]="+j+"> "+o+"</label>").join("")).join("")+"<button type=button onclick=\"let s=0;window._qs.forEach((q,i)=>{if(window._qa[i]===q.ans)s++;});alert('🎉 Score: '+s+' / 5');\" style=background:#16a34a;color:#fff;padding:10px;border:none;border-radius:8px;width:100%;margin-top:8px;font-weight:bold;>Submit & Score</button>";
-      return;
-    
-      const qm=document.getElementById("qModalV3");qm.style.display="block";qm.innerHTML="⏳ 5 MCQs taiyaar ho rahe hain...";
-      const txt=(document.querySelector("textarea")?.value||"Science and Maths").slice(0,3500);
-      const res=await fetch("https://googleapis.com"+gk,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:'Create 5 MCQs in Hindi/Hinglish. Return ONLY JSON array: [{"q":"...","options":["A","B","C","D"],"ans":0}]\n'+txt}]}]})});
-      const d=await res.json();const qs=JSON.parse(d.candidates[0].content.parts[0].text.replace(/```json|```/g,"").trim());
-      window._qs=qs;window._qa={};
-      qm.innerHTML=qs.map((it,i)=>"<b>"+(i+1)+". "+it.q+"</b><br>"+it.options.map((o,j)=>"<label style=display:block;margin:4px 0;><input type=radio name=q"+i+" onclick=window._qa["+i+"]="+j+"> "+o+"</label>").join("")).join("")+"<button type=button onclick=\"let s=0;window._qs.forEach((q,i)=>{if(window._qa[i]===q.ans)s++;});alert('🎉 Score: '+s+' / 5');\" style=background:#16a34a;color:#fff;padding:10px;border:none;border-radius:8px;width:100%;margin-top:8px;font-weight:bold;>Submit & Score</button>";
-    };
+  } catch(err) {
+    console.error('Supabase init error details:', { message: err.message, status: err.status || err.statusCode, body: err.body, full: JSON.stringify(err, null, 2) });
+    liveBadge.textContent = 'Offline';
+    liveBadge.className = 'status-badge status-error';
+    showInlineStatus('uploadStatus', 'error', '❌ Failed to connect to Supabase: ' + (err.message || String(err)));
   }
 }
-setTimeout(initV3, 300); setTimeout(initV3, 1200); setInterval(initV3, 1000);
-document.addEventListener("click", e=>{
-  if(e.target && e.target.textContent && e.target.textContent.includes("Teacher Upload Notes")){
-    const pin=localStorage.getItem("classai_teacher_pin");
-    if(pin && !sessionStorage.getItem("t_ok")){
-      const inp=prompt("Teacher Tab kholne ke liye PIN / Password daalein:");
-      if(inp===pin) sessionStorage.setItem("t_ok","1");
-      else{e.stopImmediatePropagation();if(inp!==null)alert("❌ Galat PIN!");}
-    }
-  }
-}, true);
 
-const _f=window.fetch;
-window.fetch=async function(u,o){
-  if(typeof u==="string" && u.includes("openrouter.ai/api/v1/chat/completions") && o && o.body){
-    try{
-      const b=JSON.parse(o.body);
-      const q=(b.messages||[]).map(m=>typeof m.content==="string"?m.content:"").join("\n").trim();
-      const cc=(document.querySelector("input[value*=CLASS]")?.value||"CLASS30").trim().toUpperCase();
-      if(!window.sImgV3 && typeof supabase!=="undefined" && supabase && q){
-        const sq=q.slice(-250).toLowerCase();
-        const {data}=await supabase.from("qa_cache").select("answer").eq("class_code",cc).eq("question",sq).limit(1);
-        if(data&&data.length){window.lastAnsV3=data[0].answer;return new Response(JSON.stringify({choices:[{message:{content:"⚡ [Saved Answer - 0 Token]\n\n"+data[0].answer}}]}),{status:200,headers:{"Content-Type":"application/json"}});}
-      }
-      const gk=localStorage.getItem("gemini_api_key");
-      const gm=localStorage.getItem("gemini_model")||"gemini-2.5-flash";
-      if(gk){
-        const parts=[{text:q+"\n[Use LaTeX $...$ for maths, ```mermaid``` for diagrams, ```chartjs``` JSON for graphs]"}];
-        if(window.sImgV3) parts.push({inline_data:{mime_type:"image/jpeg",data:window.sImgV3.split(",")[1]}});
-        const gr=await _f("https://googleapis.com"+gm+":generateContent?key="+gk,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts}]})});
-        if(gr.ok){
-          const gd=await gr.json();const ans=gd.candidates[0].content.parts[0].text;
-          window.lastAnsV3=ans;window.sImgV3=null;const p=document.getElementById("prevV3");if(p)p.style.display="none";
-          if(typeof supabase!=="undefined"&&supabase&&q) supabase.from("qa_cache").insert([{class_code:cc,question:q.slice(-250).toLowerCase(),answer:ans}]).then(()=>{});
-          setTimeout(()=>{if(window.renderMathInElement)renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});if(window.mermaid)mermaid.run().catch(()=>{});},400);
-          return new Response(JSON.stringify({choices:[{message:{content:"🚀 [Google "+gm+"]\n\n"+ans}}]}),{status:200,headers:{"Content-Type":"application/json"}});
-        }
-      }
-      const grk=localStorage.getItem("groq_api_key");
-      const grm=localStorage.getItem("groq_model")||"openai/gpt-oss-120b";
-      if(grk && !window.sImgV3){
-        const r2=await _f("https://groq.com",{method:"POST",headers:{"Authorization":"Bearer "+grk,"Content-Type":"application/json"},body:JSON.stringify({model:grm,messages:[{role:"user",content:q}]})});
-        if(r2.ok){
-          const d2=await r2.json();const ans=d2.choices[0].message.content;window.lastAnsV3=ans;
-          if(typeof supabase!=="undefined"&&supabase&&q) supabase.from("qa_cache").insert([{class_code:cc,question:q.slice(-250).toLowerCase(),answer:ans}]).then(()=>{});
-          return new Response(JSON.stringify({choices:[{message:{content:"⚡ [Groq Fast]\n\n"+ans}}]}),{status:200,headers:{"Content-Type":"application/json"}});
-        }
-      }
-    }catch(e){}
-  }
-  return _f.apply(this,arguments);
-};
 </script>
-
-<!-- V3_START -->
-<script src="https://jsdelivr.net"></script>
-<link rel="stylesheet" href="https://jsdelivr.net">
-<script src="https://jsdelivr.net"></script>
-<script src="https://jsdelivr.net"></script>
-<script>
-function initV3() {
-    document.querySelectorAll("input").forEach(el => {
-      if ((el.placeholder||"").includes("AIzaSy")) {
-        el.value = localStorage.getItem("gemini_api_key") || el.value;
-        el.addEventListener("input", () => localStorage.setItem("gemini_api_key", el.value.trim()));
-      }
-      if ((el.placeholder||"").includes("gsk_")) {
-        el.value = localStorage.getItem("groq_api_key") || el.value;
-        el.addEventListener("input", () => localStorage.setItem("groq_api_key", el.value.trim()));
-      }
-    });
-    
-  if (window.mermaid) mermaid.initialize({ startOnLoad: false });
-  const orInp = Array.from(document.querySelectorAll("input,textarea")).find(i => (i.placeholder||"").includes("sk-or") || i.type === "password");
-  if (false) {
-    const box = document.createElement("div"); box.id = "geminiBoxV3";
-    box.style.cssText = "background:#ecfdf5;border:2px solid #10b981;padding:12px;border-radius:10px;margin:12px 0;";
-    box.innerHTML = "<b style=color:#065f46;>⚡ 1. Google Gemini API Key (Priority 1 - Fast Free):</b><br>" +
-      "<input type=password id=gKeyV3 placeholder=AIzaSy... style=width:100%;padding:10px;margin:6px 0;border-radius:8px;border:1px solid #10b981;>" +
-      "<select id=gModV3 style=width:100%;padding:10px;margin-bottom:8px;border-radius:8px;>" +
-      "<option value=gemini-2.5-flash>Gemini 2.5 Flash (Fast + Vision + Diagrams)</option>" +
-      "<option value=gemini-3.5-flash>Gemini 3.5 Flash (Latest Fast)</option>" +
-      "<option value=gemini-3-flash-preview>Gemini 3 Flash</option>" +
-      "<option value=gemini-2.0-flash>Gemini 2.0 Flash</option></select>" +
-      "<b style=color:#1e40af;>🚀 2. Groq API Key (Priority 2 - Super Fast Backup):</b><br>" +
-      "<input type=password id=grKeyV3 placeholder=gsk_... style=width:100%;padding:10px;margin:6px 0;border-radius:8px;border:1px solid #3b82f6;>" +
-      "<select id=grModV3 style=width:100%;padding:10px;margin-bottom:8px;border-radius:8px;>" +
-      "<option value=openai/gpt-oss-120b>GPT-OSS 120B (Groq Free)</option>" +
-      "<option value=qwen/qwen3.8-27b>Qwen 3.8 27B (Maths/Science)</option></select>" +
-      "<button type=button id=pinBtnV3 style=width:100%;padding:10px;background:#065f46;color:#fff;border:none;border-radius:8px;font-weight:bold;>🔑 Teacher PIN Set / Change Karein</button>";
-    orInp.parentNode.insertBefore(box, orInp);
-    ["gemini_api_key:gKeyV3","gemini_model:gModV3","groq_api_key:grKeyV3","groq_model:grModV3"].forEach(p=>{
-      const [k,id]=p.split(":"); const el=document.getElementById(id);
-      if(localStorage.getItem(k)) el.value=localStorage.getItem(k);
-      el.onchange=e=>localStorage.setItem(k,e.target.value.trim());
-    });
-    document.getElementById("pinBtnV3").onclick=()=>{const np=prompt("Teacher PIN daalein (jitna man utna lamba):");if(np&&np.trim()){localStorage.setItem("classai_teacher_pin",np.trim());alert("✅ PIN Saved!");}};
-  }
-  const askBtn = Array.from(document.querySelectorAll("button")).find(b => (b.textContent||"").includes("Jawaab Poochein")); const qInp = askBtn ? askBtn.parentNode.querySelector("input,textarea") : null;
-  if (qInp && !document.getElementById("toolsV3")) {
-    const tb = document.createElement("div"); tb.id = "toolsV3"; tb.style.margin = "10px 0";
-    tb.innerHTML = "<img id=prevV3 style=max-width:100%;max-height:140px;display:none;margin-bottom:8px;border-radius:8px;>" +
-      "<input type=file id=camV3 accept=image/* capture=environment style=display:none;>" +
-      "<input type=file id=galV3 accept=image/* style=display:none;>" +
-      "<div style=display:flex;gap:6px;flex-wrap:wrap;>" +
-      "<button type=button onclick=document.getElementById('camV3').click() style=flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;>📷 Camera</button>" +
-      "<button type=button onclick=document.getElementById('galV3').click() style=flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;>🖼️ Photo</button>" +
-      "<button type=button id=micV3 style=flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;>🎤 Mic</button>" +
-      "<button type=button id=spkV3 style=flex:1;padding:9px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:bold;>🔊 Listen</button>" +
-      "<button type=button id=quizV3 style=width:100%;padding:10px;margin-top:6px;background:#2563eb;color:#fff;border:none;border-radius:8px;font-weight:bold;>📝 Student 5-MCQ Live Test</button></div>" +
-      "<div id=qModalV3 style=display:none;padding:12px;border:2px solid #2563eb;border-radius:10px;margin-top:8px;background:#f8fafc;></div>";
-    qInp.parentNode.insertBefore(tb, qInp);
-    const loadImg=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{window.sImgV3=ev.target.result;const p=document.getElementById("prevV3");p.src=ev.target.result;p.style.display="block";};r.readAsDataURL(f);};
-    document.getElementById("camV3").onchange=loadImg; document.getElementById("galV3").onchange=loadImg;
-    document.getElementById("micV3").onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return alert("Mic support nahi hai");const rec=new SR();rec.lang="hi-IN";rec.onresult=e=>qInp.value=e.results[0][0].transcript;rec.start();};
-    document.getElementById("spkV3").onclick=()=>{if(!window.lastAnsV3)return alert("Pahale koi jawaab poochein");speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(window.lastAnsV3.replace(/[#*`$]/g,""));u.lang="hi-IN";speechSynthesis.speak(u);};
-    document.getElementById("quizV3").onclick=async()=>{
-      
-      const gk = localStorage.getItem("gemini_api_key") || (Array.from(document.querySelectorAll("input")).find(i=>(i.placeholder||"").includes("AIzaSy"))?.value||"").trim();
-      const grk = localStorage.getItem("groq_api_key") || (Array.from(document.querySelectorAll("input")).find(i=>(i.placeholder||"").includes("gsk_"))?.value||"").trim();
-      const ork = localStorage.getItem("openrouter_api_key") || localStorage.getItem("api_key") || (Array.from(document.querySelectorAll("input")).find(i=>(i.placeholder||"").includes("sk-or"))?.value||"").trim();
-      if(!gk && !grk && !ork) return alert("Pahale Teacher Tab mein koi bhi 1 API Key (Gemini, Groq, ya OpenRouter) daalein!");
-      const qm=document.getElementById("qModalV3");qm.style.display="block";qm.innerHTML="⏳ 5 MCQs taiyaar ho rahe hain...";
-      const txt=(document.querySelector("textarea")?.value||"Science and Maths").slice(0,3500);
-      const promptTxt="Create 5 MCQs in Hindi/Hinglish. Return ONLY JSON array: [{\"q\":\"...\",\"options\":[\"A\",\"B\",\"C\",\"D\"],\"ans\":0}]\n"+txt;
-      let raw="";
-      if(gk){
-        const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+gk,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:promptTxt}]}]})});
-        const d=await r.json(); raw=d.candidates[0].content.parts[0].text;
-      } else if(grk){
-        const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+grk,"Content-Type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-120b",messages:[{role:"user",content:promptTxt}]})});
-        const d=await r.json(); raw=d.choices[0].message.content;
-      } else {
-        const r=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+ork,"Content-Type":"application/json"},body:JSON.stringify({model:"nvidia/nemotron-3-nano-30b-a3b:free",messages:[{role:"user",content:promptTxt}]})});
-        const d=await r.json(); raw=d.choices[0].message.content;
-      }
-      const qs=JSON.parse(raw.replace(/```json|```/g,"").trim());
-      window._qs=qs;window._qa={};
-      qm.innerHTML=qs.map((it,i)=>"<b>"+(i+1)+". "+it.q+"</b><br>"+it.options.map((o,j)=>"<label style=display:block;margin:4px 0;><input type=radio name=q"+i+" onclick=window._qa["+i+"]="+j+"> "+o+"</label>").join("")).join("")+"<button type=button onclick=\"let s=0;window._qs.forEach((q,i)=>{if(window._qa[i]===q.ans)s++;});alert('🎉 Score: '+s+' / 5');\" style=background:#16a34a;color:#fff;padding:10px;border:none;border-radius:8px;width:100%;margin-top:8px;font-weight:bold;>Submit & Score</button>";
-      return;
-    
-      const qm=document.getElementById("qModalV3");qm.style.display="block";qm.innerHTML="⏳ 5 MCQs taiyaar ho rahe hain...";
-      const txt=(document.querySelector("textarea")?.value||"Science and Maths").slice(0,3500);
-      const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+gk,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:'Create 5 MCQs in Hindi/Hinglish. Return ONLY JSON array: [{"q":"...","options":["A","B","C","D"],"ans":0}]
-'+txt}]}]})});
-      const d=await res.json();const qs=JSON.parse(d.candidates[0].content.parts[0].text.replace(/```json|```/g,"").trim());
-      window._qs=qs;window._qa={};
-      qm.innerHTML=qs.map((it,i)=>"<b>"+(i+1)+". "+it.q+"</b><br>"+it.options.map((o,j)=>"<label style=display:block;margin:4px 0;><input type=radio name=q"+i+" onclick=window._qa["+i+"]="+j+"> "+o+"</label>").join("")).join("")+"<button type=button onclick="let s=0;window._qs.forEach((q,i)=>{if(window._qa[i]===q.ans)s++;});alert('🎉 Score: '+s+' / 5');" style=background:#16a34a;color:#fff;padding:10px;border:none;border-radius:8px;width:100%;margin-top:8px;font-weight:bold;>Submit & Score</button>";
-    };
-  }
-}
-setTimeout(initV3, 300); setTimeout(initV3, 1200); setInterval(initV3, 1000);
-document.addEventListener("click", e=>{
-  if(e.target && e.target.textContent && e.target.textContent.includes("Teacher Upload Notes")){
-    const pin=localStorage.getItem("classai_teacher_pin");
-    if(pin && !sessionStorage.getItem("t_ok")){
-      const inp=prompt("Teacher Tab kholne ke liye PIN / Password daalein:");
-      if(inp===pin) sessionStorage.setItem("t_ok","1");
-      else{e.stopImmediatePropagation();if(inp!==null)alert("❌ Galat PIN!");}
-    }
-  }
-}, true);
-const _f=window.fetch;
-window.fetch=async function(u,o){
-  if(typeof u==="string" && u.includes("openrouter.ai/api/v1/chat/completions") && o && o.body){
-    try{
-      const b=JSON.parse(o.body);
-      const q=(b.messages||[]).map(m=>typeof m.content==="string"?m.content:"").join("
-").trim();
-      const cc=(document.querySelector("input[value*=CLASS]")?.value||"CLASS30").trim().toUpperCase();
-      if(!window.sImgV3 && typeof supabase!=="undefined" && supabase && q){
-        const sq=q.slice(-250).toLowerCase();
-        const {data}=await supabase.from("qa_cache").select("answer").eq("class_code",cc).eq("question",sq).limit(1);
-        if(data&&data.length){window.lastAnsV3=data[0].answer;return new Response(JSON.stringify({choices:[{message:{content:"⚡ [Saved Answer - 0 Token]\n\n"+data[0].answer}}]}),{status:200,headers:{"Content-Type":"application/json"}});}
-      }
-      const gk=localStorage.getItem("gemini_api_key");
-      const gm=localStorage.getItem("gemini_model")||"gemini-2.5-flash";
-      if(gk){
-        const parts=[{text:q+"
-[Use LaTeX $...$ for maths, ```mermaid``` for diagrams, ```chartjs``` JSON for graphs]"}];
-        if(window.sImgV3) parts.push({inline_data:{mime_type:"image/jpeg",data:window.sImgV3.split(",")[1]}});
-        const gr=await _f("https://generativelanguage.googleapis.com/v1beta/models/"+gm+":generateContent?key="+gk,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts}]})});
-        if(gr.ok){
-          const gd=await gr.json();const ans=gd.candidates[0].content.parts[0].text;
-          window.lastAnsV3=ans;window.sImgV3=null;const p=document.getElementById("prevV3");if(p)p.style.display="none";
-          if(typeof supabase!=="undefined"&&supabase&&q) supabase.from("qa_cache").insert([{class_code:cc,question:q.slice(-250).toLowerCase(),answer:ans}]).then(()=>{});
-          setTimeout(()=>{if(window.renderMathInElement)renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});if(window.mermaid)mermaid.run().catch(()=>{});},400);
-          return new Response(JSON.stringify({choices:[{message:{content:"🚀 [Google "+gm+"]\n\n"+ans}}]}),{status:200,headers:{"Content-Type":"application/json"}});
-        }
-      }
-      const grk=localStorage.getItem("groq_api_key");
-      const grm=localStorage.getItem("groq_model")||"openai/gpt-oss-120b";
-      if(grk && !window.sImgV3){
-        const r2=await _f("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+grk,"Content-Type":"application/json"},body:JSON.stringify({model:grm,messages:[{role:"user",content:q}]})});
-        if(r2.ok){
-          const d2=await r2.json();const ans=d2.choices[0].message.content;window.lastAnsV3=ans;
-          if(typeof supabase!=="undefined"&&supabase&&q) supabase.from("qa_cache").insert([{class_code:cc,question:q.slice(-250).toLowerCase(),answer:ans}]).then(()=>{});
-          return new Response(JSON.stringify({choices:[{message:{content:"⚡ [Groq Fast]\n\n"+ans}}]}),{status:200,headers:{"Content-Type":"application/json"}});
-        }
-      }
-    }catch(e){}
-  }
-  return _f.apply(this,arguments);
-};
-</script>
-<!-- V3_END -->
 </body>
 </html>
