@@ -22,7 +22,7 @@ jobs:
               <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
               <uses-permission {an}="android.permission.INTERNET" />
               <uses-permission {an}="android.permission.READ_EXTERNAL_STORAGE" />
-              <application {al}="ClassAI Live Group" android:usesCleartextTraffic="true">
+              <application {al}="ClassAI Live Group" android:icon="@mipmap/ic_launcher" android:usesCleartextTraffic="true">
                   <activity {an}=".MainActivity" android:exported="true" android:theme="@android:style/Theme.NoTitleBar">
                       <intent-filter>
                           <action {an}="android.intent.action.MAIN" />
@@ -91,11 +91,11 @@ jobs:
           '
           AJAR=$(find $ANDROID_HOME/platforms -name "android.jar" | tail -n 1)
           BT=$(ls -d $ANDROID_HOME/build-tools/* | tail -n 1)
-          mkdir -p out/gen out/obj out/apk
-          $BT/aapt package -f -m -J out/gen -M app/src/main/AndroidManifest.xml -I $AJAR
+          mkdir -p out/gen out/obj out/apk app/src/main/res/mipmap-xxxhdpi && cp assets/icon.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          $BT/aapt package -f -m -J out/gen -M app/src/main/AndroidManifest.xml -S app/src/main/res -I $AJAR
           javac -d out/obj -classpath $AJAR -sourcepath app/src/main/java app/src/main/java/com/mandeepsir/classai/MainActivity.java
           $BT/d8 --output out/apk out/obj/com/mandeepsir/classai/*.class
-          $BT/aapt package -f -M app/src/main/AndroidManifest.xml -I $AJAR -F out/unsigned.apk out/apk
+          $BT/aapt package -f -M app/src/main/AndroidManifest.xml -S app/src/main/res -I $AJAR -F out/unsigned.apk out/apk
           keytool -genkeypair -validity 10000 -dname "CN=MandeepSir,O=ClassAI,C=IN" -keystore mykey.keystore -storepass 123456 -keypass 123456 -alias classai -keyalg RSA -keysize 2048
           $BT/apksigner sign --ks mykey.keystore --ks-pass pass:123456 --out ClassAI.apk out/unsigned.apk
       - uses: actions/upload-artifact@v4
