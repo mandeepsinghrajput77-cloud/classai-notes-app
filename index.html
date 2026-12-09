@@ -136,7 +136,7 @@ input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px soli
   <input type="password" id="apiKey" placeholder="sk-or-v1-..." onchange="localStorage.setItem('or_key', this.value.trim())" style="width:100%;padding:10px;border-radius:8px;border:1px solid #cbd5e1;margin:6px 0;">
   <div id="keyStatus" style="font-size:12px;margin:-6px 0 12px;"></div>
 
-  <button type="button" onclick="const np=prompt('Naya Teacher PIN/Password daalein (jitna man utna lamba):'); if(np && np.trim()){localStorage.setItem('classai_teacher_pin', np.trim()); alert('✅ Naya PIN save ho gaya!');}" style="width:100%;padding:9px;border-radius:8px;border:1px solid #059669;background:white;color:#065f46;font-weight:bold;">🔑 Teacher PIN / Password Change Karein</button>
+  <button type="button" onclick="const np=prompt('Naya Teacher PIN/Password daalein (jitna man utna lamba):'); if(np && np.trim()){localStorage.setItem('classai_teacher_pin', np.trim()); saveTeacherPinToSupabase((currentCode||localStorage.getItem('last_code')||'').trim(), np.trim()); alert('✅ Naya PIN save ho gaya!');}" style="width:100%;padding:9px;border-radius:8px;border:1px solid #059669;background:white;color:#065f46;font-weight:bold;">🔑 Teacher PIN / Password Change Karein</button>
 </div>
 
     <label>Select AI Model (Free - OpenRouter):</label>
@@ -554,16 +554,53 @@ function showInlineStatus(elementId, type, message) {
   }
 }
 
-// Tab switching with Smart Teacher PIN: PIN required ONLY after joining a class group.
-// If no class is joined yet, the Teacher tab opens freely so a new teacher can create their own class without any PIN.
-function showTab(w){
+// Returns true ONLY when the class code exists in Supabase AND has a saved teacher PIN.
+async function classHasSavedPin(code){
+  if(!supabaseReady || !code) return false;
+  try {
+    const { data, error } = await supabase.from('class_settings').select('teacher_pin').eq('class_code', code).single();
+    if(error && error.code !== 'PGRST116') throw error;
+    return !!(data && data.teacher_pin && String(data.teacher_pin).trim().length > 0);
+  } catch(e){ console.error('classHasSavedPin error:', e); return false; }
+}
+
+// Fetch saved teacher PIN for a class code from Supabase (cross-device PIN sync).
+async function getSavedPin(code){
+  if(!supabaseReady || !code) return null;
+  try {
+    const { data, error } = await supabase.from('class_settings').select('teacher_pin').eq('class_code', code).single();
+    if(error && error.code !== 'PGRST116') throw error;
+    if(data && data.teacher_pin && String(data.teacher_pin).trim().length > 0) return String(data.teacher_pin).trim();
+  } catch(e){ console.error('getSavedPin error:', e); }
+  return null;
+}
+
+// Persist the teacher PIN to Supabase so it applies on every device for this class code.
+async function saveTeacherPinToSupabase(code, pin){
+  if(!supabaseReady || !code) return;
+  try {
+    await supabase.from('class_settings').upsert({
+      class_code: code,
+      teacher_pin: pin,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'class_code' });
+  } catch(e){ console.error('saveTeacherPinToSupabase error:', e); }
+}
+
+// Tab switching with Smart Teacher PIN: PIN required ONLY after joining a class group that has a saved PIN in Supabase.
+// If no class is joined yet, or the class has no saved PIN, the Teacher tab opens freely so a new teacher can create their own class without any PIN.
+async function showTab(w){
   if(w === 't'){
     const joinedCode = (currentCode || localStorage.getItem('last_code') || '').toString().trim().toUpperCase();
-    if(joinedCode){
-      const pin = localStorage.getItem('classai_teacher_pin');
+    if(joinedCode && await classHasSavedPin(joinedCode)){
+      let pin = localStorage.getItem('classai_teacher_pin');
+      if(!pin){
+        const serverPin = await getSavedPin(joinedCode);
+        if(serverPin){ localStorage.setItem('classai_teacher_pin', serverPin); pin = serverPin; }
+      }
       if(!pin){
         const p = prompt('Aapne Class Code "' + joinedCode + '" join kiya hai, isliye Teacher Tab ke liye PIN zaroori hai.\nNaya Teacher PIN / Password set karein (jitna lamba chahiye):');
-        if(p && p.trim().length > 0){ localStorage.setItem('classai_teacher_pin', p.trim()); sessionStorage.setItem('t_ok','1'); alert('✅ Teacher PIN set ho gaya!'); }
+        if(p && p.trim().length > 0){ localStorage.setItem('classai_teacher_pin', p.trim()); await saveTeacherPinToSupabase(joinedCode, p.trim()); sessionStorage.setItem('t_ok','1'); alert('✅ Teacher PIN set ho gaya!'); }
         else { return; }
       } else if(!sessionStorage.getItem('t_ok')){
         const entered = prompt('Teacher Tab kholne ke liye apna PIN / Password daalein:');
@@ -571,7 +608,7 @@ function showTab(w){
         else { if(entered !== null) alert('❌ Galat PIN! Teacher tab bina sahi PIN ke nahi khulega.'); return; }
       }
     }
-    // No class joined yet -> open Teacher tab freely; a new teacher can create their own class without any PIN.
+    // No class joined yet, or class exists but has no saved PIN -> open Teacher tab freely; a new teacher can create their own class without any PIN.
   }
   studentView.style.display = w==='s'?'block':'none';
   teacherView.style.display = w==='t'?'block':'none';
@@ -901,14 +938,17 @@ async function saveClassSettings(){
   try {
     const configObj = { or_key: key, gemini_key: geminiKey, groq_key: groqKey, gemini_model: geminiModel, groq_model: groqModel, expiry_date: expiryDate };
     const encrypted = btoa(JSON.stringify(configObj));
-    const { error } = await supabase.from('class_settings').upsert({
+    const settingsRow = {
       class_code: code,
       api_key_encrypted: encrypted,
       ai_model: model,
       student_activity: {},
       doubts_log: [],
       updated_at: new Date().toISOString()
-    }, { onConflict: 'class_code' });
+    };
+    const lp = localStorage.getItem('classai_teacher_pin');
+    if(lp) settingsRow.teacher_pin = lp;
+    const { error } = await supabase.from('class_settings').upsert(settingsRow, { onConflict: 'class_code' });
     if(error) throw error;
     localStorage.setItem('or_key', key);
     localStorage.setItem('saved_ai_model', model);
