@@ -10,135 +10,40 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
       - name: Make APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          python3 -c '
-          import os
-          os.makedirs("app/src/main/java/com/mandeepsir/classai", exist_ok=True)
-          ns = "diordna/ser/kpa/moc.diordna.samehcs//:ptth"[::-1]
-          an = "android:name"
-          al = "android:label"
-          manifest = f"""<?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="{ns}" package="com.mandeepsir.classai" android:versionCode="2" android:versionName="1.1">
-              <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
-              <uses-permission {an}="android.permission.INTERNET" />
-              <uses-permission {an}="android.permission.READ_EXTERNAL_STORAGE" />
-              <uses-permission {an}="android.permission.CAMERA" />
-              <uses-permission {an}="android.permission.RECORD_AUDIO" />
-              <uses-permission {an}="android.permission.MODIFY_AUDIO_SETTINGS" />
-              <application {al}="ClassAI Live Group" android:icon="@mipmap/ic_launcher" android:usesCleartextTraffic="true">
-                  <activity {an}=".MainActivity" android:exported="true" android:theme="@android:style/Theme.NoTitleBar">
-                      <intent-filter>
-                          <action {an}="android.intent.action.MAIN" />
-                          <category {an}="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
-              </application>
-          </manifest>"""
-          with open("app/src/main/AndroidManifest.xml", "w") as f: f.write(manifest)
-          url = "/ppa-seton-iassalc/oi.buhtig.duolc-77tupjarhgnispeednam//:sptth"[::-1]
-          java = f"""package com.mandeepsir.classai;
-          import android.Manifest;
-          import android.app.Activity;
-          import android.content.Intent;
-          import android.content.pm.PackageManager;
-          import android.net.Uri;
-          import android.os.Build;
-          import android.os.Bundle;
-          import android.util.Log;
-          import android.webkit.PermissionRequest;
-          import android.webkit.ValueCallback;
-          import android.webkit.WebChromeClient;
-          import android.webkit.WebSettings;
-          import android.webkit.WebView;
-          import android.webkit.WebViewClient;
-          import java.util.ArrayList;
-          import java.util.List;
-          public class MainActivity extends Activity {{
-              private WebView webView;
-              private ValueCallback<Uri[]> fileCallback;
-              private static final int PERM_REQ = 1001;
-              @Override
-              protected void onCreate(Bundle savedInstanceState) {{
-                  super.onCreate(savedInstanceState);
-                  webView = new WebView(this);
-                  WebSettings s = webView.getSettings();
-                  s.setJavaScriptEnabled(true);
-                  s.setDomStorageEnabled(true);
-                  s.setAllowFileAccess(true);
-                  s.setMediaPlaybackRequiresUserGesture(false);
-                  webView.setWebViewClient(new WebViewClient());
-                  webView.setWebChromeClient(new WebChromeClient() {{
-                      @Override
-                      public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, WebChromeClient.FileChooserParams params) {{
-                          if (fileCallback != null) fileCallback.onReceiveValue(null);
-                          fileCallback = callback;
-                          Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                          intent.addCategory(Intent.CATEGORY_OPENABLE);
-                          intent.setType("*/*");
-                          startActivityForResult(Intent.createChooser(intent, "Select File"), 100);
-                          return true;
-                      }}
-                      @Override
-                      public void onPermissionRequest(final PermissionRequest request) {{
-                          runOnUiThread(new Runnable() {{
-                              @Override
-                              public void run() {{
-                                  request.grant(request.getResources());
-                              }}
-                          }});
-                      }}
-                  }});
-                  webView.loadUrl("{url}");
-                  setContentView(webView);
-                  requestCameraAndMicPermissions();
-              }}
-              private void requestCameraAndMicPermissions() {{
-                  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
-                  List<String> missing = new ArrayList<>();
-                  if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.CAMERA);
-                  if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.RECORD_AUDIO);
-                  if (!missing.isEmpty()) {{
-                      requestPermissions(missing.toArray(new String[0]), PERM_REQ);
-                  }}
-              }}
-              @Override
-              public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {{
-                  super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-                  if (requestCode == PERM_REQ) {{
-                      for (int i = 0; i < permissions.length; i++) {{
-                          String status = (grantResults.length > i && grantResults[i] == PackageManager.PERMISSION_GRANTED) ? "GRANTED" : "DENIED";
-                          Log.d("ClassAI", "Permission " + permissions[i] + ": " + status);
-                      }}
-                  }}
-              }}
-              @Override
-              protected void onActivityResult(int requestCode, int resultCode, Intent data) {{
-                  if (requestCode == 100 && fileCallback != null) {{
-                      Uri[] results = null;
-                      if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {{
-                          results = new Uri[]{{ data.getData() }};
-                      }}
-                      fileCallback.onReceiveValue(results);
-                      fileCallback = null;
-                  }}
-              }}
-              @Override
-              public void onBackPressed() {{
-                  if (webView.canGoBack()) webView.goBack();
-                  else super.onBackPressed();
-              }}
-          }}"""
-          with open("app/src/main/java/com/mandeepsir/classai/MainActivity.java", "w") as f: f.write(java)
-          '
-          AJAR=$(find $ANDROID_HOME/platforms -name "android.jar" | tail -n 1)
-          BT=$(ls -d $ANDROID_HOME/build-tools/* | tail -n 1)
-          mkdir -p out/gen out/obj out/apk app/src/main/res/mipmap-xxxhdpi && cp assets/icon.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          set -e
+          # --- sources (kept as real files in /android so they are easy to edit) ---
+          mkdir -p app/src/main/java/com/mandeepsir/classai app/src/main/res/mipmap-xxxhdpi out/gen out/obj out/apk
+          VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
+          sed -e "s/__VERSION_CODE__/${VERSION_CODE}/" -e "s/__VERSION_NAME__/1.2.${GITHUB_RUN_NUMBER}/" android/AndroidManifest.xml > app/src/main/AndroidManifest.xml
+          cp android/MainActivity.java app/src/main/java/com/mandeepsir/classai/MainActivity.java
+          cp assets/icon.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+
+          AJAR=$(ls -d $ANDROID_HOME/platforms/android-* | sort -V | tail -n 1)/android.jar
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
+          echo "Using $AJAR and $BT"
+
           $BT/aapt package -f -m -J out/gen -M app/src/main/AndroidManifest.xml -S app/src/main/res -I $AJAR
           javac -d out/obj -classpath $AJAR -sourcepath app/src/main/java app/src/main/java/com/mandeepsir/classai/MainActivity.java
-          $BT/d8 --output out/apk out/obj/com/mandeepsir/classai/*.class
+          $BT/d8 --min-api 21 --lib $AJAR --output out/apk out/obj/com/mandeepsir/classai/*.class
           $BT/aapt package -f -M app/src/main/AndroidManifest.xml -S app/src/main/res -I $AJAR -F out/unsigned.apk out/apk
-          keytool -genkeypair -validity 10000 -dname "CN=MandeepSir,O=ClassAI,C=IN" -keystore mykey.keystore -storepass 123456 -keypass 123456 -alias classai -keyalg RSA -keysize 2048
-          $BT/apksigner sign --ks mykey.keystore --ks-pass pass:123456 --out ClassAI.apk out/unsigned.apk
+          $BT/zipalign -f 4 out/unsigned.apk out/aligned.apk
+
+          # --- signing: use a FIXED keystore from repo secrets so updates install over the old app.
+          # (Without secrets a new random key is generated, and users must uninstall before updating.)
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > release.keystore
+            KS_PASS="$KEYSTORE_PASSWORD"
+          else
+            echo "::warning::No KEYSTORE_BASE64 secret - generating a temporary signing key"
+            keytool -genkeypair -validity 10000 -dname "CN=MandeepSir,O=ClassAI,C=IN" -keystore release.keystore -storepass 123456 -keypass 123456 -alias classai -keyalg RSA -keysize 2048
+            KS_PASS=123456
+          fi
+          $BT/apksigner sign --ks release.keystore --ks-pass pass:"$KS_PASS" --ks-key-alias classai --key-pass pass:"$KS_PASS" --out ClassAI.apk out/aligned.apk
+          $BT/apksigner verify ClassAI.apk
       - uses: actions/upload-artifact@v4
         with:
           name: ClassAI-APK
