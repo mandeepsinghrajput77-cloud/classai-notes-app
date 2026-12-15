@@ -182,12 +182,12 @@ public class MainActivity extends Activity {
         webView.postDelayed(() -> {
             try {
                 StartAppSDK.initParams(MainActivity.this, "211715985").setReturnAdsEnabled(false).init();
-                StartAppSDK.setTestAdsEnabled(false);
+                StartAppSDK.setTestAdsEnabled(true);
                 startAppAd = new StartAppAd(MainActivity.this);
                 startAppAd.loadAd();
                 Banner banner = new Banner(MainActivity.this);
                 root.addView(banner, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
-            } catch (Throwable ignored) {}
+            } catch (Throwable e) { android.widget.Toast.makeText(MainActivity.this, "Ad Err: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show(); }
         }, 3000);
         setContentView(root);
         requestStartupPermissions();
