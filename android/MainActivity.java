@@ -62,6 +62,20 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            final String msg = android.util.Log.getStackTraceString(e);
+            runOnUiThread(() -> {
+                android.widget.TextView tv = new android.widget.TextView(this);
+                tv.setText("CRASH LOG:\n" + msg);
+                tv.setTextColor(0xFFFF4444);
+                tv.setBackgroundColor(0xFF111111);
+                tv.setPadding(30, 60, 30, 30);
+                tv.setTextIsSelectable(true);
+                android.widget.ScrollView sv = new android.widget.ScrollView(this);
+                sv.addView(tv);
+                setContentView(sv);
+            });
+        });
         super.onCreate(savedInstanceState);
         webView = new WebView(this);
         WebSettings s = webView.getSettings();
