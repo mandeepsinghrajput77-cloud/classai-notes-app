@@ -20,6 +20,15 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import com.startapp.sdk.ads.banner.Banner;
+import com.startapp.sdk.adsbase.Ad;
+import com.startapp.sdk.adsbase.StartAppAd;
+import com.startapp.sdk.adsbase.StartAppSDK;
+import com.startapp.sdk.adsbase.adlisteners.AdEventListener;
+import com.startapp.sdk.adsbase.adlisteners.VideoListener;
 import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,6 +58,7 @@ public class MainActivity extends Activity {
     private boolean ttsReady = false;
     private String pendingSpeakText = null;
     private String pendingSpeakLang = null;
+    private StartAppAd startAppAd;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -153,7 +163,14 @@ public class MainActivity extends Activity {
         });
 
         webView.loadUrl(APP_URL);
-        setContentView(webView);
+        StartAppSDK.initParams(this, "211715985").setReturnAdsEnabled(false).init();
+        StartAppSDK.setTestAdsEnabled(false);
+        startAppAd = new StartAppAd(this);
+        startAppAd.loadAd();
+        FrameLayout root = new FrameLayout(this);
+        root.addView(webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(new Banner(this), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        setContentView(root);
         requestStartupPermissions();
     }
 
@@ -379,8 +396,22 @@ public class MainActivity extends Activity {
 
     private class AdBridge {
         @JavascriptInterface
-        public void exitAppNow() {
-            runOnUiThread(() -> finish());
+        public void exitAppNow() { runOnUiThread(() -> finish()); }
+        @JavascriptInterface
+        public void showInterstitial() {
+            runOnUiThread(() -> { if (startAppAd != null) { startAppAd.showAd(); startAppAd.loadAd(); } });
+        }
+        @JavascriptInterface
+        public boolean showRewarded() {
+            runOnUiThread(() -> {
+                StartAppAd rv = new StartAppAd(MainActivity.this);
+                rv.setVideoListener(() -> callJs("onStartIoRewardComplete", ""));
+                rv.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, new AdEventListener() {
+                    @Override public void onReceiveAd(Ad ad) { rv.showAd(); }
+                    @Override public void onFailedToReceiveAd(Ad ad) { callJs("onStartIoRewardComplete", ""); }
+                });
+            });
+            return true;
         }
     }
 }
