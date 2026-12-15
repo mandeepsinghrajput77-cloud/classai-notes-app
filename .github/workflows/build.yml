@@ -27,15 +27,15 @@ jobs:
           echo "Downloading Start.io SDK version: $VER"
           curl -fsSL -A "Mozilla/5.0" --retry 5 --retry-delay 10 --retry-all-errors "https://repo1.maven.org/maven2/com/startapp/inapp-sdk/${VER}/inapp-sdk-${VER}.aar" -o startio_tmp/startio.aar
           unzip -q -o startio_tmp/startio.aar -d startio_tmp
-          cp startio_tmp/classes.jar libs/startio.jar
+          cp startio_tmp/classes.jar libs/startio.jar && cp -r startio_tmp/libs/*.jar libs/ 2>/dev/null || true
           AJAR=$(ls -d $ANDROID_HOME/platforms/android-* | sort -V | tail -n 1)/android.jar
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
           echo "Using $AJAR and $BT"
 
-          $BT/aapt package -f -m -J out/gen -M app/src/main/AndroidManifest.xml -S app/src/main/res -I $AJAR
+          $BT/aapt package -f -m -J out/gen -M app/src/main/AndroidManifest.xml -S app/src/main/res -S startio_tmp/res --auto-add-overlay -I $AJAR
           javac -d out/obj -classpath $AJAR:libs/startio.jar -sourcepath app/src/main/java app/src/main/java/com/mandeepsir/classai/MainActivity.java
           $BT/d8 --min-api 21 --lib $AJAR --output out/apk out/obj/com/mandeepsir/classai/*.class libs/startio.jar
-          $BT/aapt package -f -M app/src/main/AndroidManifest.xml -S app/src/main/res -I $AJAR -F out/unsigned.apk out/apk
+          $BT/aapt package -f -M app/src/main/AndroidManifest.xml -S app/src/main/res -S startio_tmp/res --auto-add-overlay -I $AJAR -F out/unsigned.apk out/apk
           $BT/zipalign -f 4 out/unsigned.apk out/aligned.apk
 
           # --- signing: use a FIXED keystore from repo secrets so updates install over the old app.
