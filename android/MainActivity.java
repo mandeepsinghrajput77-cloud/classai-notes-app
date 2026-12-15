@@ -179,13 +179,16 @@ public class MainActivity extends Activity {
         webView.loadUrl(APP_URL);
         FrameLayout root = new FrameLayout(this);
         root.addView(webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        try {
-            StartAppSDK.initParams(this, "211715985").setReturnAdsEnabled(false).init();
-            StartAppSDK.setTestAdsEnabled(false);
-            startAppAd = new StartAppAd(this);
-            startAppAd.loadAd();
-            root.addView(new Banner(this), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
-        } catch (Throwable ignored) {}
+        webView.postDelayed(() -> {
+            try {
+                StartAppSDK.initParams(MainActivity.this, "211715985").setReturnAdsEnabled(false).init();
+                StartAppSDK.setTestAdsEnabled(false);
+                startAppAd = new StartAppAd(MainActivity.this);
+                startAppAd.loadAd();
+                Banner banner = new Banner(MainActivity.this);
+                root.addView(banner, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+            } catch (Throwable ignored) {}
+        }, 3000);
         setContentView(root);
         requestStartupPermissions();
     }
