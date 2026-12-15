@@ -65,6 +65,7 @@ public class MainActivity extends Activity {
         s.setUseWideViewPort(true);
 
         webView.addJavascriptInterface(new VoiceBridge(), "AndroidVoice");
+        webView.addJavascriptInterface(new AdBridge(), "AndroidAds");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -365,7 +366,21 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (webView.canGoBack()) webView.goBack();
-        else super.onBackPressed();
+        if (webView.canGoBack()) {
+            webView.goBack();
+        } else {
+            webView.evaluateJavascript("window.onNativeBackExit ? window.onNativeBackExit() : false", value -> {
+                if (!"true".equals(value)) {
+                    super.onBackPressed();
+                }
+            });
+        }
+    }
+
+    private class AdBridge {
+        @JavascriptInterface
+        public void exitAppNow() {
+            runOnUiThread(() -> finish());
+        }
     }
 }

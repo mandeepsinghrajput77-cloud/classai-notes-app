@@ -2191,5 +2191,172 @@ document.addEventListener('visibilitychange', () => {
 });
 
 </script>
+
+<!-- ClassAI Smart Ad Manager (Test Mode - Ready for AdSense/AdMob IDs) -->
+<script>
+(function() {
+  // === भविष्य में स्टोर पर लाइव होने के बाद अपनी असली Ad IDs यहाँ डालें ===
+  window.CLASSAI_AD_CONFIG = {
+    TEST_MODE: true,
+    PUBLISHER_ID: "ca-app-pub-3940256099942544",
+    INTERSTITIAL_ID: "ca-app-pub-3940256099942544/1033173712",
+    REWARDED_ID: "ca-app-pub-3940256099942544/5224354917",
+    ACTIONS_PER_AD: 5
+  };
+
+  let actionCount = 0;
+  let adOpen = false;
+  let pendingRewardCallback = null;
+  let pendingExit = false;
+
+  function createAdOverlay() {
+    if (document.getElementById("classai-ad-modal")) return;
+    const div = document.createElement("div");
+    div.id = "classai-ad-modal";
+    div.style.cssText = "display:none;position:fixed;inset:0;background:rgba(15,23,42,0.96);z-index:99999;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-family:system-ui,sans-serif;padding:20px;text-align:center;";
+    div.innerHTML = `
+      <div style="position:absolute;top:16px;left:16px;background:#334155;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:700;color:#38bdf8;">Test Ad • Google AdMob / H5 Preview</div>
+      <button id="classai-ad-close" style="position:absolute;top:14px;right:16px;background:#ef4444;color:#fff;border:none;padding:8px 14px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;">Wait 3s...</button>
+      <div style="max-width:340px;width:100%;background:#1e293b;border:1px solid #334155;border-radius:16px;padding:24px;box-shadow:0 20px 40px rgba(0,0,0,0.5);">
+        <div id="classai-ad-badge" style="display:inline-block;background:#0f766e;color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;margin-bottom:12px;">INTERSTITIAL AD</div>
+        <div style="width:64px;height:64px;border-radius:16px;background:linear-gradient(135deg,#3b82f6,#10b981);margin:0 auto 14px;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;">Ad</div>
+        <h3 id="classai-ad-title" style="margin:0 0 8px;font-size:19px;">ClassAI Sponsor Preview</h3>
+        <p id="classai-ad-desc" style="margin:0 0 18px;font-size:13px;color:#cbd5e1;line-height:1.5;">Store par publish karne ke baad yahan asli Google Ads dikhenge.</p>
+        <div id="classai-ad-id" style="font-size:10px;color:#94a3b8;background:#0f172a;padding:6px;border-radius:6px;margin-bottom:14px;word-break:break-all;"></div>
+        <button id="classai-ad-cta" style="width:100%;background:#3b82f6;color:#fff;border:none;padding:12px;border-radius:10px;font-weight:700;font-size:14px;">Learn More / Continue</button>
+      </div>
+    `;
+    document.body.appendChild(div);
+
+    document.getElementById("classai-ad-close").onclick = closeAd;
+    document.getElementById("classai-ad-cta").onclick = closeAd;
+  }
+
+  function closeAd() {
+    const btn = document.getElementById("classai-ad-close");
+    if (btn && btn.dataset.locked === "1") return;
+    const modal = document.getElementById("classai-ad-modal");
+    if (modal) modal.style.display = "none";
+    adOpen = false;
+
+    if (pendingRewardCallback) {
+      const cb = pendingRewardCallback;
+      pendingRewardCallback = null;
+      cb();
+    }
+    if (pendingExit) {
+      pendingExit = false;
+      if (window.AndroidAds && window.AndroidAds.exitAppNow) {
+        window.AndroidAds.exitAppNow();
+      }
+    }
+  }
+
+  window.showClassAIInterstitial = function(reason, isExit) {
+    if (adOpen) return;
+    createAdOverlay();
+    adOpen = true;
+    pendingExit = !!isExit;
+    const modal = document.getElementById("classai-ad-modal");
+    const btn = document.getElementById("classai-ad-close");
+    document.getElementById("classai-ad-badge").textContent = isExit ? "EXIT INTERSTITIAL AD" : "INTERSTITIAL TEST AD";
+    document.getElementById("classai-ad-title").textContent = reason || "ClassAI Sponsor Ad";
+    document.getElementById("classai-ad-id").textContent = "Ad Unit: " + window.CLASSAI_AD_CONFIG.INTERSTITIAL_ID;
+    modal.style.display = "flex";
+
+    let sec = 2;
+    btn.dataset.locked = "1";
+    btn.style.opacity = "0.6";
+    btn.textContent = "Wait " + sec + "s...";
+    const t = setInterval(() => {
+      sec--;
+      if (sec <= 0) {
+        clearInterval(t);
+        btn.dataset.locked = "0";
+        btn.style.opacity = "1";
+        btn.textContent = isExit ? "Close & Exit ✕" : "Close Ad ✕";
+      } else {
+        btn.textContent = "Wait " + sec + "s...";
+      }
+    }, 1000);
+  };
+
+  window.showClassAIRewarded = function(taskName, onRewarded) {
+    if (adOpen) { if (onRewarded) onRewarded(); return; }
+    if (!navigator.onLine) { if (onRewarded) onRewarded(); return; }
+    createAdOverlay();
+    adOpen = true;
+    pendingRewardCallback = onRewarded;
+    const modal = document.getElementById("classai-ad-modal");
+    const btn = document.getElementById("classai-ad-close");
+    document.getElementById("classai-ad-badge").textContent = "REWARDED VIDEO TEST AD";
+    document.getElementById("classai-ad-title").textContent = taskName || "Unlock Action";
+    document.getElementById("classai-ad-id").textContent = "Rewarded Unit: " + window.CLASSAI_AD_CONFIG.REWARDED_ID;
+    modal.style.display = "flex";
+
+    let sec = 4;
+    btn.dataset.locked = "1";
+    btn.style.opacity = "0.6";
+    btn.textContent = "Reward in " + sec + "s...";
+    const t = setInterval(() => {
+      sec--;
+      if (sec <= 0) {
+        clearInterval(t);
+        btn.dataset.locked = "0";
+        btn.style.opacity = "1";
+        btn.textContent = "Reward Granted • Continue ✓";
+      } else {
+        btn.textContent = "Reward in " + sec + "s...";
+      }
+    }, 1000);
+  };
+
+  // 1. App Start Interstitial (2 seconds after load)
+  window.addEventListener("load", function() {
+    setTimeout(function() {
+      window.showClassAIInterstitial("Welcome to ClassAI Live Group", false);
+    }, 2000);
+  });
+
+  // 2. Track every 5-6 user activities + intercept Upload / MCQ / PDF buttons
+  let bypassNextClick = false;
+  document.addEventListener("click", function(e) {
+    if (bypassNextClick) { bypassNextClick = false; return; }
+    if (e.target.closest("#classai-ad-modal")) return;
+
+    const btn = e.target.closest("button");
+    if (btn) {
+      const txt = (btn.innerText || "").toLowerCase();
+      // Rewarded Ad on Upload, MCQ Generate, or PDF Download
+      if (txt.includes("upload & publish") || txt.includes("generate 5 mcqs") || txt.includes("5-mcq live test") || txt.includes("pdf")) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        window.showClassAIRewarded("Completing: " + btn.innerText.trim(), function() {
+          bypassNextClick = true;
+          btn.click();
+        });
+        return;
+      }
+    }
+
+    // Count general activities (clicks on buttons, tabs, selects)
+    if (e.target.closest("button, select, .tab")) {
+      actionCount++;
+      if (actionCount >= window.CLASSAI_AD_CONFIG.ACTIONS_PER_AD) {
+        actionCount = 0;
+        setTimeout(() => window.showClassAIInterstitial("ClassAI Activity Break", false), 400);
+      }
+    }
+  }, true);
+
+  // 3. Exit Ad on Android Back Button
+  window.onNativeBackExit = function() {
+    if (adOpen) return "true";
+    window.showClassAIInterstitial("Thanks for studying with ClassAI!", true);
+    return "true";
+  };
+})();
+</script>
+
 </body>
 </html>
