@@ -23,9 +23,9 @@ jobs:
           cp assets/icon.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
 
           mkdir -p libs startio_tmp
-          VER=$(curl -fsSL "https://maven.org" | grep -oPm1 "(?<=<release>)[^<]+")
+          VER=$(curl -fsSL "https://repo1.maven.org/maven2/com/startapp/inapp-sdk/maven-metadata.xml" | grep -oPm1 "(?<=<release>)[^<]+")
           echo "Downloading Start.io SDK version: $VER"
-          curl -fsSL "https://maven.org{VER}/inapp-sdk-${VER}.aar" -o startio_tmp/startio.aar
+          curl -fsSL "https://repo1.maven.org/maven2/com/startapp/inapp-sdk/${VER}/inapp-sdk-${VER}.aar" -o startio_tmp/startio.aar
           unzip -q -o startio_tmp/startio.aar -d startio_tmp
           cp startio_tmp/classes.jar libs/startio.jar
           AJAR=$(ls -d $ANDROID_HOME/platforms/android-* | sort -V | tail -n 1)/android.jar
