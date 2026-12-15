@@ -177,7 +177,7 @@ public class MainActivity extends Activity {
         });
 
         webView.loadUrl(APP_URL);
-        FrameLayout root = new FrameLayout(this);
+        final FrameLayout root = new FrameLayout(this);
         root.addView(webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         webView.postDelayed(() -> {
             try {
