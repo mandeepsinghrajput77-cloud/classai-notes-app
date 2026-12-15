@@ -3,29 +3,49 @@
     package="com.mandeepsir.classai"
     android:versionCode="__VERSION_CODE__"
     android:versionName="__VERSION_NAME__">
+
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
+
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
     <queries>
         <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
     </queries>
-    <application android:label="ClassAI Live Group" android:icon="@mipmap/ic_launcher" android:usesCleartextTraffic="false" android:hardwareAccelerated="true">
-        <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode" android:windowSoftInputMode="adjustResize" android:theme="@android:style/Theme.NoTitleBar">
+
+    <application
+        android:label="ClassAI Live Group"
+        android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="false"
+        android:hardwareAccelerated="true">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@android:style/Theme.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name="com.startapp.sdk.ads.interstitials.OverlayActivity" android:theme="@android:style/Theme.Translucent" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
-        <activity android:name="com.startapp.sdk.adsbase.activities.FullScreenActivity" android:theme="@android:style/Theme" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
-        <activity android:name="com.startapp.sdk.ads.list3d.List3DActivity" android:theme="@android:style/Theme" />
+
+        <activity android:name="com.startapp.sdk.ads.interstitials.OverlayActivity"
+            android:theme="@android:style/Theme.Translucent"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+        <activity android:name="com.startapp.sdk.adsbase.activities.FullScreenActivity"
+            android:theme="@android:style/Theme"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+        <activity android:name="com.startapp.sdk.ads.list3d.List3DActivity"
+            android:theme="@android:style/Theme" />
     </application>
 </manifest>
